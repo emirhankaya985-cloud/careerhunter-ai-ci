@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   preflight:
@@ -58,6 +59,17 @@ jobs:
           if result["status"] != "ready":
               raise SystemExit(
                   "CV vault tables or GitHub encryption secret are not ready")
+          PY
+
+      - name: Verify Render writer target and CV key without uploading files
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          import json
+          from careerhunter.render_scan_client import call
+          result = call("/internal/cv-vault/preflight")
+          print(json.dumps(result, sort_keys=True))
+          if result.get("status") != "ready":
+              raise SystemExit("Render CV vault preflight is blocked")
           PY
 
 # The signed GitHub workflow sends no CV files or database credentials.
