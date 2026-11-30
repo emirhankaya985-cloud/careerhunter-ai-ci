@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install CareerHunter runtime dependencies
+        run: python -m pip install -e .
       - name: Build verified seven-day report and notify Telegram
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,6 +47,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install CareerHunter runtime dependencies
+        run: python -m pip install -e .
       - name: Notify owner of weekly reporting failure
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

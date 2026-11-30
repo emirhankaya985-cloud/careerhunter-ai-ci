@@ -117,3 +117,12 @@ def test_cv_vault_preflight_calls_signed_render_runtime_check():
     assert 'call("/internal/cv-vault/preflight")' in content
     assert "Render CV vault preflight is blocked" in content
     assert "cv_upload_performed" in content
+
+
+def test_weekly_report_jobs_install_runtime_dependencies():
+    target = ROOT / ".github/workflows/weekly-production-report.yml"
+    content = target.read_text(encoding="utf-8")
+    weekly_summary, alert_failure = content.split("  alert_failure:", maxsplit=1)
+    install = "python -m pip install -e ."
+    assert install in weekly_summary
+    assert install in alert_failure
