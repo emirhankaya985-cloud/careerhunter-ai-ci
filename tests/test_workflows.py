@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_daily_scheduler_runs_collector_directly_in_github_actions():
     daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in daily
-    assert "cron: '0 * * * *'" in daily
+    assert "cron: '17 * * * *'" in daily
     assert daily.count("cron:") == 1
     assert "concurrency:" in daily
     assert "id-token: write" not in daily
@@ -30,7 +30,7 @@ def test_daily_workflows_have_one_expected_collector_schedule():
         if "name: Hourly Career Intelligence" in text:
             schedules[path.name] = [line.strip() for line in text.splitlines()
                                     if "cron:" in line]
-    assert schedules == {"daily.yml": ["- cron: '0 * * * *'"]}
+    assert schedules == {"daily.yml": ["- cron: '17 * * * *'"]}
 
 
 def test_gmail_preflight_tracks_the_current_outreach_template_version():
