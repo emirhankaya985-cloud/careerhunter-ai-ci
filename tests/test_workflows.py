@@ -98,3 +98,22 @@ def test_gmail_readonly_acceptance_runs_after_oauth_code_changes():
     assert "Gmail Readonly" in content
     assert "GMAIL_READONLY_REFRESH_TOKEN: ${{ secrets.GMAIL_READONLY_REFRESH_TOKEN }}" in content
     assert "careerhunter.render_scan_client" not in content
+
+
+def test_cv_vault_actions_preflight_requires_both_tables():
+    target = ROOT / ".github/workflows/cv-vault-preflight.yml"
+    content = target.read_text(encoding="utf-8")
+    assert "from careerhunter.cv_vault import _key, history, vault" in content
+    assert "inspector.has_table(vault.name)" in content
+    assert "inspector.has_table(history.name)" in content
+    assert "vault_table_exists and history_table_exists" in content
+    assert '"cv_upload_performed": False' in content
+
+
+def test_cv_vault_preflight_calls_signed_render_runtime_check():
+    target = ROOT / ".github/workflows/cv-vault-preflight.yml"
+    content = target.read_text(encoding="utf-8")
+    assert "id-token: write" in content
+    assert 'call("/internal/cv-vault/preflight")' in content
+    assert "Render CV vault preflight is blocked" in content
+    assert "cv_upload_performed" in content
