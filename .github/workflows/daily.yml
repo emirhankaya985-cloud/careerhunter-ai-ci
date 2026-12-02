@@ -5,7 +5,8 @@ name: Hourly Career Intelligence
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 * * * *'
+    # Avoid GitHub's top-of-hour queue load; preserve one scan per hour.
+    - cron: '17 * * * *'
 
 permissions:
   contents: read
