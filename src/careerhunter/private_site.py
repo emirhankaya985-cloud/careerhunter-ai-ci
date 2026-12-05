@@ -1,4 +1,4 @@
-"""Private CareerHunter dashboard with a narrow owner-only job review writer.
+"""Private CareerHunter dashboard for reading scanned jobs and application emails.
 
 Start: uvicorn careerhunter.private_site:app --host 127.0.0.1 --port 8765
 Deployment needs DASHBOARD_DATABASE_URL (prefer a SELECT-only PostgreSQL user),
@@ -16,28 +16,22 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from urllib.parse import parse_qs
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import Integer, cast, create_engine, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.engine.url import make_url
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+from sqlalchemy.engine.url import make_url
+from sqlalchemy.exc import ArgumentError
 
 from .database import DatabaseRepository, contacts, jobs, runs
-from .models import Job, JobReview, utc_now
+from .models import Job
 from .private_site_view import render_dashboard, render_login
 from .scheduled_scan import router as scan_router
-from .application_actions import router as application_router
 from .cloud_backup import router as cloud_backup_router
 from .neon_reconcile import router as neon_reconcile_router
 from .neon_incremental_api import router as neon_incremental_router
-from .gmail_acceptance import router as gmail_acceptance_router
-from .gmail_outbound_api import router as gmail_outbound_router
-from .telegram_mail_approval import router as telegram_mail_approval_router
-from .cv_vault import router as cv_vault_router
-from .gmail_send_preflight import router as gmail_send_preflight_router
 from .pg_restore_acceptance import router as pg_restore_acceptance_router
 from .oauth_information import router as oauth_information_router
 
@@ -220,20 +214,6 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
     # For larger installations, contacts can be paginated as well; current
     # project size is small enough to give the owner the full list.
     people = repo.list_contacts(limit=2000)
-    mail_jobs_by_person = {}
-    mail_eligible_people = set()
-    if view == "people":
-        from .gmail_outbound_api import _email_job_fit, _is_ik_contact
-        active_mail_jobs = [job for job in repo.list_jobs(active_only=True, limit=5000)
-                            if _email_job_fit(job)]
-        for person in people:
-            mail_jobs_by_person[person.person_id] = [job for job in active_mail_jobs
-                if job.company.strip().casefold() == person.company.strip().casefold()]
-            if (person.email_public and person.primary_source_url
-                    and str(person.primary_source_url).startswith("https://")
-                    and person.research_confidence == "high" and not person.do_not_contact
-                    and _is_ik_contact(person)):
-                mail_eligible_people.add(person.person_id)
     countries = [
         {"code": code, "flag": flag, "name": name,
          "total": groups.get(name, {}).get("total", 0),
@@ -247,40 +227,20 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
                                 query if view == "jobs" else "",
                                 limit=40 if view == "jobs" else 8,
                                 order=order if view == "jobs" else "recent") if view in {"jobs", "overview"} else ([], False)
-    review_states = {}
-    if view == "jobs":
-        try:
-            review_states = {
-                f"{review.source}:{review.job_id}": review.decision
-                for review in repo.list_job_reviews(
-                    [(job.source, job.job_id) for job in rows]
-                )
-            }
-        except SQLAlchemyError as exc:
-            # Older production schemas remain readable until the first signed-in
-            # owner decision creates this additive table through the CRM writer.
-            logger.info("Job review state is not migrated yet: %s", type(exc).__name__)
     return {
         "view": view,
         "heading": {"overview": "Kariyer kontrol merkezi", "jobs": "İş fırsatları",
-                    "people": "Kişiler ve mesaj taslakları",
-                    "applications": "Uygun uzaktan ilan arşivi ve takipler"}[view],
-        "subtitle": {"overview": "Tüm ilanları, yeni fırsatları ve kişi kayıtlarını tek yerden izle.",
-                     "jobs": "Canlı veritabanından listelenen iş ilanları. Başvuru otomatik yapılmaz.",
-                     "people": "Kişileri, kaynaklarını ve gönderilmeyi bekleyen taslaklarını incele.",
-                     "applications": "Türkiye'den çalışmaya uygunluğu doğrulanmış, uzaktan ve güçlü eşleşen ilanlar otomatik arşivlenir. Başvuru gönderimi bu listeden yapılmaz."}[view],
+                    "people": "Doğrulanmış başvuru e-postaları"}[view],
+        "subtitle": {"overview": "İş fırsatlarını ve tarama durumunu tek yerden izle.",
+                     "jobs": "Profiline göre sıralanan, kaynağı doğrulanmış iş ilanları.",
+                     "people": "Resmi ilanda başvuru için açıkça belirtilen kurumsal e-posta adresleri."}[view],
         "metrics": {"total": summary["total"], "new": summary["new_24h"],
-                    "people": len(people),
-                    "drafts": sum(bool(p.message_variant_a or p.message_variant_a_tr) for p in people)},
+                    "people": len([p for p in people if p.category == "job_application_email"]),
+                    "drafts": 0},
         "countries": countries, "people": people if view == "people" else [],
-        "mail_jobs_by_person": mail_jobs_by_person,
-        "mail_eligible_people": mail_eligible_people,
-        "applications": repo.list_opportunities(limit=300) if view == "applications" else [],
-        "followups": repo.list_followups(pending_only=True, limit=300)
-                     if view == "applications" else [],
         "latest": repo.latest_run() if view == "overview" else None,
         "job_rows": rows, "has_next": next_page, "page": page, "query": query,
-        "sort": order, "job_review_states": review_states,
+        "sort": order,
     }
 
 
@@ -299,104 +259,11 @@ app = FastAPI(title="CareerHunter Private Dashboard", docs_url=None,
 
 
 app.include_router(scan_router)
-app.include_router(application_router)
 app.include_router(cloud_backup_router)
 app.include_router(neon_reconcile_router)
 app.include_router(neon_incremental_router)
-app.include_router(gmail_acceptance_router)
-app.include_router(gmail_outbound_router)
-app.include_router(telegram_mail_approval_router)
-app.include_router(cv_vault_router)
-app.include_router(gmail_send_preflight_router)
 app.include_router(pg_restore_acceptance_router)
 app.include_router(oauth_information_router)
-
-
-def _job_review_csrf_signer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(_settings()[1], salt="careerhunter-owner-crm-csrf-v1")
-
-
-def _job_review_writer_url() -> str:
-    value = os.environ.get("CAREERHUNTER_CRM_DATABASE_URL", "").strip()
-    if not value:
-        raise HTTPException(503, "Job review writer is not configured")
-    if value.startswith("postgres://"):
-        value = "postgresql+psycopg://" + value[len("postgres://"):]
-    elif value.startswith("postgresql://"):
-        value = "postgresql+psycopg://" + value[len("postgresql://"):]
-    if value.startswith("sqlite:///"):
-        if (os.environ.get("CAREERHUNTER_CRM_SQLITE_TEST") != "true"
-                or os.environ.get("RENDER")):
-            raise HTTPException(503, "SQLite is permitted only in isolated tests")
-    elif not value.startswith("postgresql+psycopg://"):
-        raise HTTPException(503, "Unsupported job review writer")
-    return value
-
-
-def _check_job_review_csrf(request: Request) -> None:
-    parsed_origin = request.headers.get("origin", "")
-    from urllib.parse import urlsplit
-    origin = urlsplit(parsed_origin)
-    if (origin.scheme != "https" or origin.netloc != request.headers.get("host", "")
-            or origin.path not in ("", "/") or origin.query or origin.fragment):
-        raise HTTPException(403, "Invalid request origin")
-    token = request.headers.get("x-csrf-token", "")
-    cookie = request.cookies.get(_cookie_name(_settings()[3]), "")
-    binding = hashlib.sha256(cookie.encode("utf-8")).hexdigest()
-    try:
-        claims = _job_review_csrf_signer().loads(token, max_age=1200)
-    except (BadSignature, ValueError, TypeError):
-        raise HTTPException(403, "Invalid CSRF token") from None
-    if not isinstance(claims, dict) or not hmac.compare_digest(
-        str(claims.get("session", "")), binding
-    ):
-        raise HTTPException(403, "Invalid CSRF session")
-
-
-@app.get("/internal/owner/job-review/csrf")
-def job_review_csrf(request: Request) -> dict[str, str]:
-    if not _authenticated(request):
-        raise HTTPException(401, "Owner login required")
-    cookie = request.cookies.get(_cookie_name(_settings()[3]), "")
-    binding = hashlib.sha256(cookie.encode("utf-8")).hexdigest()
-    return {"csrf_token": _job_review_csrf_signer().dumps({"session": binding})}
-
-
-@app.post("/internal/owner/job-review")
-async def set_job_review(request: Request) -> JSONResponse:
-    if not _authenticated(request):
-        raise HTTPException(401, "Owner login required")
-    _check_job_review_csrf(request)
-    if request.headers.get("content-type", "").split(";")[0] != "application/json":
-        raise HTTPException(415, "JSON required")
-    payload = bytearray()
-    async for chunk in request.stream():
-        payload.extend(chunk)
-        if len(payload) > 2048:
-            raise HTTPException(413, "Request is too large")
-    try:
-        review = JobReview.model_validate_json(payload)
-    except (ValueError, TypeError):
-        raise HTTPException(422, "Invalid job review") from None
-    from sqlalchemy import create_engine
-    from .database import DatabaseRepository, job_reviews, metadata
-    engine = create_engine(_job_review_writer_url(), pool_pre_ping=True,
-                           pool_size=1, max_overflow=0)
-    try:
-        # Additive migration for this single table; the dashboard read engine
-        # remains read-only and never runs metadata creation.
-        metadata.create_all(engine, tables=[job_reviews])
-        repo = object.__new__(DatabaseRepository)
-        repo.engine = engine
-        review.updated_at = utc_now()
-        try:
-            saved = repo.set_job_review(review)
-        except KeyError:
-            raise HTTPException(404, "Job not found") from None
-        return JSONResponse({"status": "saved", "decision": saved.decision,
-                             "updated_at": saved.updated_at.isoformat()})
-    finally:
-        engine.dispose()
 
 
 @app.middleware("http")
@@ -542,7 +409,7 @@ def home(request: Request):
     if not _authenticated(request):
         return RedirectResponse("/login", status_code=303)
     view = request.query_params.get("view", "overview")
-    if view not in {"overview", "jobs", "people", "applications"}:
+    if view not in {"overview", "jobs", "people"}:
         view = "overview"
     q = request.query_params.get("q", "")[:80].strip()
     try:
@@ -561,4 +428,3 @@ def home(request: Request):
             "<h1>Veri kaynağına bağlanılamadı.</h1><p>Biraz sonra tekrar dene.</p>",
             status_code=503,
         )
-

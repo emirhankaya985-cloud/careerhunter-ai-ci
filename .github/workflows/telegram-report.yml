@@ -1,48 +1,6 @@
-name: CareerHunter Telegram Report
-
-# Runs after each secretless hourly scan. Secrets never enter the scanning job.
-on:
-  workflow_run:
-    workflows: ["Hourly Career Intelligence"]
-    types: [completed]
-
+# Disabled by the scan-only product policy. Scans save jobs and verified
+# application contact evidence to the database and private dashboard only.
+name: CareerHunter Messaging Disabled
+on: {}
 permissions:
   contents: read
-  actions: read
-
-concurrency:
-  group: careerhunter-telegram-report
-  cancel-in-progress: false
-
-jobs:
-  notify:
-    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.repository.full_name == 'emirhankaya985-cloud/careerhunter-ai-ci'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install -e .
-      - name: Verify parent workflow attempt history without duplicate messages
-        id: guard
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PARENT_RUN_ID: ${{ github.event.workflow_run.id }}
-          PARENT_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          PARENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-        run: PYTHONPATH=src python -m careerhunter.telegram_attempt_guard
-      - name: New career matches from production PostgreSQL
-        if: steps.guard.outputs.notify == 'true' && github.event.workflow_run.conclusion == 'success'
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: PYTHONPATH=src python -m careerhunter.telegram_only_report
-      - name: Scan failure alert
-        if: steps.guard.outputs.notify == 'true' && github.event.workflow_run.conclusion != 'success'
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: PYTHONPATH=src python -m careerhunter.telegram_github --failure

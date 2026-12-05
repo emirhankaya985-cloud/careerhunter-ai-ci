@@ -1,7 +1,7 @@
-"""Idempotent, zero-secret GitHub recovery guard for the daily CareerHunter scan.
+"""Idempotent, zero-secret GitHub recovery guard for hourly CareerHunter scans.
 
 Run after the normal collection window. One recovery dispatch at most per UTC
-day; never restart an in-flight scan or duplicate a successful collection.
+hour; never restart an in-flight scan or duplicate a successful collection.
 This agent cannot access production DB credentials, the private CV, or Telegram.
 """
 from __future__ import annotations
@@ -30,19 +30,17 @@ def _created_at(value: object) -> datetime | None:
 
 
 def decision(runs: list[dict], now: datetime) -> str:
-    """Choose one of: too_early, healthy, running, already_retried, dispatch.
-
-    A 06:00 UTC window prevents yesterday's successful scheduled scan from
-    suppressing today's recovery. We only run this guard after 08:40 UTC.
-    """
+    """Choose healthy, running, already_retried, or dispatch for this UTC hour."""
     now = now.astimezone(timezone.utc)
-    window_start = now.replace(hour=6, minute=0, second=0, microsecond=0)
-    if now < window_start:
-        return "too_early"
+    window_start = now.replace(minute=0, second=0, microsecond=0)
     current = []
+    active = []
     for run in runs:
         if not isinstance(run, dict) or run.get("head_branch") != "main":
             continue
+        if run.get("status") in {"queued", "in_progress", "requested",
+                                 "waiting", "pending"}:
+            active.append(run)
         started = _created_at(run.get("created_at"))
         if started is not None and window_start <= started <= now:
             current.append(run)
@@ -50,10 +48,9 @@ def decision(runs: list[dict], now: datetime) -> str:
     if any(run.get("status") == "completed" and
            run.get("conclusion") == "success" for run in current):
         return "healthy"
-    if any(run.get("status") in {"queued", "in_progress", "requested",
-                                 "waiting", "pending"} for run in current):
+    if active:
         return "running"
-    # A manual run OR a previous watchdog dispatch counts as this day's
+    # A manual run OR a previous watchdog dispatch counts as this hour's
     # single recovery. This guard must never create a retry loop.
     if any(run.get("event") == "workflow_dispatch" for run in current):
         return "already_retried"
@@ -104,7 +101,7 @@ def run(*, token: str, repo: str, ref: str, event: str,
         return choice
 
     # A dispatch is permissible only when no scan has succeeded, is running,
-    # or has already been manually retried since 06:00 UTC today.
+    # or has already been manually retried in this UTC hour.
     body = json.dumps({"ref": "main"}, separators=(",", ":")).encode("utf-8")
     fetch(API_ROOT + "/actions/workflows/" + WORKFLOW + "/dispatches", token, body)
     return "recovery_dispatched"

@@ -59,17 +59,18 @@ jobs:
               raise SystemExit("FAIL: Render live commit differs from tested GitHub main")
           print("PASS: Render runtime exactly matches GitHub release SHA")
 
-          # These routes return auth failure *only* when the v2 API code
-          # has actually been deployed. Old versions return 404.
+          # Mail, CV and application workflows are intentionally unmounted.
           for path in (
               "/internal/owner/application-csrf",
               "/applications/new?source=ashby&job_id=example",
               "/internal/followups/due",
               "/internal/gmail/review-summary",
+              "/internal/owner/mail/send",
+              "/internal/cv-vault",
           ):
               code, _ = get(path)
-              if code != 401:
-                  raise SystemExit("FAIL: protected v2 route not deployed or exposed")
-          print("PASS: v2 owner and OIDC endpoints exist and reject anonymous reads")
-          print("NO CLAIM: authenticated owner write, OAuth, backup or Telegram delivery")
+              if code != 404:
+                  raise SystemExit("FAIL: a disabled application/mail/CV route is still exposed")
+          print("PASS: application, mail, follow-up and CV routes are absent")
+          print("NO CLAIM: authenticated owner actions, OAuth, backup or messaging delivery")
           PY

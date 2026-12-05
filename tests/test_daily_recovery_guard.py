@@ -6,13 +6,13 @@ import pytest
 from careerhunter.daily_recovery_guard import REPOSITORY, decision, run
 
 
-NOW = datetime(2026, 10, 30, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 30, 9, 45, tzinfo=timezone.utc)
 
 
-def scan(*, hour=7, status="completed", conclusion="failure",
+def scan(*, hour=9, minute=17, status="completed", conclusion="failure",
          event="schedule", branch="main"):
     return {
-        "created_at": NOW.replace(hour=hour, minute=0).isoformat(),
+        "created_at": NOW.replace(hour=hour, minute=minute).isoformat(),
         "status": status,
         "conclusion": conclusion,
         "event": event,
@@ -29,19 +29,15 @@ def scan(*, hour=7, status="completed", conclusion="failure",
     ([], "dispatch"),
     ([scan(conclusion="success", branch="untrusted-branch")], "dispatch"),
     ([scan(event="workflow_dispatch", conclusion="success")], "healthy"),
-    ([scan(), scan(hour=8, conclusion="success")], "healthy"),
+    ([scan(hour=8, conclusion="success")], "dispatch"),
 ])
 def test_recovery_decisions(history, expected):
     assert decision(history, NOW) == expected
 
 
-def test_pre_scheduled_window_never_dispatches():
-    assert decision([], NOW.replace(hour=5)) == "too_early"
-
-
-def test_yesterdays_success_does_not_mask_missing_daily_run():
+def test_previous_hours_success_does_not_mask_missing_current_run():
     previous = scan(conclusion="success")
-    previous["created_at"] = (NOW - timedelta(days=1)).isoformat()
+    previous["created_at"] = (NOW - timedelta(hours=1)).isoformat()
     assert decision([previous], NOW) == "dispatch"
 
 
@@ -49,6 +45,14 @@ def test_invalid_created_at_cannot_claim_success():
     record = scan(conclusion="success")
     record["created_at"] = "not a timestamp"
     assert decision([record], NOW) == "dispatch"
+
+
+def test_later_hour_success_does_not_claim_current_hour_healthy():
+    assert decision([scan(hour=10, conclusion="success")], NOW) == "dispatch"
+
+
+def test_previous_hour_in_progress_scan_blocks_duplicate_dispatch():
+    assert decision([scan(hour=8, status="in_progress", conclusion=None)], NOW) == "running"
 
 
 def test_guard_dispatches_exactly_once_when_missing():
