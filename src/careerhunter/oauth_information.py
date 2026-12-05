@@ -1,4 +1,4 @@
-"""Public OAuth information only; no account, mail, or database access."""
+"""Public information for CareerHunter's scan-only service."""
 from html import escape
 
 from fastapi import APIRouter
@@ -8,49 +8,34 @@ router = APIRouter()
 
 PAGES = {
     "/about": ("CareerHunter", """
-<p>CareerHunter is a personal career research and application tracking tool.
-It collects public job listings and can summarize recent incoming application,
-interview, assessment, rejection, and follow-up emails for the account owner.</p>
-<p>The optional Gmail integration requests only gmail.readonly. It cannot send,
-delete, label, or modify email. It is intended for the owner's own account.</p>
-<p>The private dashboard remains protected by its existing sign-in controls.</p>
+<p>CareerHunter scans public job and internship listings, compares them with the
+owner's career profile, and stores matching opportunities for review.</p>
+<p>When an official listing explicitly says applications are accepted by email,
+CareerHunter may record the listed corporate address and source link. The owner
+reviews opportunities and applies independently.</p>
+<p>CareerHunter does not connect to Gmail, send email, request a CV, or submit
+applications.</p>
 """),
     "/privacy": ("CareerHunter Privacy Policy", """
-<p>Effective date: 1 November 2026. CareerHunter is a personal-use tool operated
-by its account owner. Gmail access is optional and requires explicit Google
-authorization for https://www.googleapis.com/auth/gmail.readonly.</p>
-<p><strong>Access and use:</strong> The Gmail reader examines at most 30 recent
-inbox messages per invocation, excluding promotional-category messages, to
-classify career-related responses and identify items requiring review.</p>
-<p><strong>Storage:</strong> Message contents are processed temporarily in memory
-by the Gmail reader and are not written to its database, application logs, or
-public build artifacts. OAuth credentials are kept in the application's Render
-secret environment variables until removed or replaced by the owner.</p>
-<p><strong>Sharing:</strong> Authorized reports contain aggregate category counts
-and review counts and may be sent to the owner's configured private Telegram
-chat. The Gmail reader does not include raw messages, sender addresses, or
-message bodies in these reports. Google, Render, and Telegram process the
-requests necessary to provide their respective services.</p>
-<p><strong>Limits:</strong> Gmail data is not sold, used for advertising, or sent
-to a general-purpose AI model for training. The Gmail integration does not send
-replies or change Gmail messages or CRM records automatically.</p>
-<p>CareerHunter's use and transfer of information received from Google APIs
-adheres to the Google API Services User Data Policy, including Limited Use.</p>
-<p><strong>Control and removal:</strong> The owner can revoke access through
-Google Account's third-party connections, remove the three GMAIL_READONLY_*
-credentials in Render, and delete retained Telegram reports in Telegram.
-For questions, use the support email displayed on the OAuth consent screen.</p>
+<p>CareerHunter processes public job-listing information and the owner's profile
+information to identify and rank relevant jobs and internships.</p>
+<p>Verified application email addresses are recorded only when they appear in an
+official listing next to an explicit instruction to apply by email. The listing
+source is retained so the owner can verify the address.</p>
+<p>CareerHunter does not request Gmail or other mailbox access, does not send
+email, and does not collect or store CV files.</p>
+<p>Job availability and listing content are controlled by their publishers.
+The owner can review stored profile and opportunity information through the
+private dashboard.</p>
 """),
     "/terms": ("CareerHunter Terms of Use", """
-<p>Effective date: 1 November 2026. CareerHunter is a personal-use career
-research tool. It may only be connected to accounts the operator is authorized
-to use. Email classification is informational and requires human review.</p>
-<p>The tool does not guarantee job availability, a hiring outcome, uninterrupted
-operation, or error-free classification. The owner remains responsible for
-reviewing and sending applications and correspondence.</p>
-<p>Google authorization may be revoked at any time. Third-party services remain
-subject to their own terms and availability. No subscription or payment is
-required by this personal Gmail integration.</p>
+<p>CareerHunter is a personal job and internship research tool. It reports
+information found in public listings and profile matches, but does not guarantee
+that an opportunity remains open or that the listing information is complete.</p>
+<p>The owner is responsible for checking each source, application requirements,
+and work eligibility and for submitting applications independently.</p>
+<p>CareerHunter does not send correspondence or submit applications on the
+owner's behalf.</p>
 """),
 }
 

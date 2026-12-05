@@ -16,7 +16,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="careerhunter")
     commands = root.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
-    run.add_argument("--slot", required=True, choices=["jobs", "network", "future", "weekly"])
+    run.add_argument("--slot", required=True, choices=["jobs"])
     run.add_argument("--dry-run", action="store_true")
     commands.add_parser("status")
     report = commands.add_parser("report")

@@ -1,12 +1,12 @@
 name: CareerHunter Daily Recovery Guard
 
-# Independent safeguard: dispatches at most one recovery scan daily if collection is unhealthy.
-# Hourly collection is handled by Hourly Career Intelligence; checks are UTC.
+# Hourly safeguard: dispatches at most one recovery scan per UTC hour if the
+# primary scan is missing or failed. It never interrupts an active scan.
 on:
   workflow_dispatch:
   schedule:
-    - cron: '40 8 * * *'
-    - cron: '20 15 * * *'
+    # Run away from the top of the hour, after the primary :17 collection.
+    - cron: '45 * * * *'
 
 permissions:
   contents: read
@@ -28,25 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Detect missing, in-progress, retried and failed daily scans
+      - name: Detect missing, in-progress, retried and failed hourly scans
         env:
           GH_TOKEN: ${{ github.token }}
         run: python src/careerhunter/daily_recovery_guard.py
-
-  alert_if_guard_fails:
-    needs: guard
-    if: always() && needs.guard.result == 'failure'
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Telegram recovery-guard failure alert
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: PYTHONPATH=src python -m careerhunter.daily_recovery_alert

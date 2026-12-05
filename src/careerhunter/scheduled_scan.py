@@ -28,10 +28,6 @@ RESCORE_WORKFLOW = REPO + "/.github/workflows/personalize.yml@refs/heads/main"
 SMOKE_WORKFLOW = REPO + "/.github/workflows/nvidia-smoke.yml@refs/heads/main"
 TELEGRAM_SMOKE_WORKFLOW = REPO + "/.github/workflows/telegram-smoke.yml@refs/heads/main"
 TELEGRAM_REPORT_WORKFLOW = REPO + "/.github/workflows/telegram-report.yml@refs/heads/main"
-FOLLOWUP_WORKFLOW = REPO + "/.github/workflows/followup-reminder.yml@refs/heads/main"
-MAIL_REVIEW_WORKFLOW = REPO + "/.github/workflows/gmail-review.yml@refs/heads/main"
-MAIL_SEND_PREFLIGHT_WORKFLOW = REPO + "/.github/workflows/gmail-send-preflight.yml@refs/heads/main"
-TELEGRAM_MAIL_WORKFLOW = REPO + "/.github/workflows/telegram-mail-approvals.yml@refs/heads/main"
 JWK_URL = ISSUER + "/.well-known/jwks"
 _jwks = PyJWKClient(JWK_URL, cache_jwk_set=True, lifespan=3600, timeout=10)
 _lock = threading.Lock()
@@ -100,31 +96,12 @@ def _collect() -> None:
         repo = DatabaseRepository(database_url)
         orchestrator = Orchestrator(repo=repo)
         stats, _report = orchestrator.run("jobs", dry_run=False)
-        outreach = orchestrator.outreach_result
         result = {
             "status": "success" if stats.jobs_processed > 0 else "empty",
             "jobs_processed": stats.jobs_processed,
             "jobs_new": stats.jobs_new,
             "jobs_closed": stats.jobs_closed,
             "sources_partial": bool(stats.error),
-            "outreach_status": str(outreach.get("status", "unknown")),
-            "outreach_sent": int(outreach.get("sent", 0)),
-            "outreach_discovered_contacts": int(outreach.get("discovered_contacts", 0)),
-            "outreach_eligible_jobs": int(outreach.get("eligible_jobs", 0)),
-            "outreach_automatic_dispatch_enabled": bool(
-                outreach.get("automatic_dispatch_enabled", False)
-            ),
-            "outreach_template_approved": bool(outreach.get("template_approved", False)),
-            "outreach_gmail_send_enabled": bool(outreach.get("gmail_send_enabled", False)),
-            "outreach_receipt_writer_configured": bool(
-                outreach.get("receipt_writer_configured", False)
-            ),
-            "outreach_candidate_profile_available": bool(
-                outreach.get("candidate_profile_available", False)
-            ),
-            "outreach_approved_cv_available": bool(
-                outreach.get("approved_cv_available", False)
-            ),
             "finished_at": datetime.now(timezone.utc).isoformat(),
         }
         with _lock:
@@ -520,86 +497,3 @@ def telegram_digest(request: Request) -> dict[str, object]:
         "threshold": threshold,
         "items": items,
     }
-
-
-@router.get("/internal/followups/due")
-def due_followups(request: Request) -> dict[str, object]:
-    """Bounded, read-only public-job followup summary for one signed GH workflow.
-
-    Never transfer email addresses, people, private notes, resume data or
-    database credentials to GitHub Actions.
-    """
-    _require_github_oidc(
-        request, workflow=FOLLOWUP_WORKFLOW,
-        events=frozenset({"schedule", "workflow_dispatch"}),
-    )
-    from datetime import datetime, timezone
-    from sqlalchemy import select
-    from .database import followups as followups_table, opportunities as opportunities_table
-    from .models import FollowUp, Opportunity
-    from .private_site import _get_engine
-
-    now = datetime.now(timezone.utc)
-    # Bounded read; PostgreSQL connection is in read-only transaction mode.
-    stmt = (
-        select(followups_table.c.payload, opportunities_table.c.payload)
-        .select_from(followups_table.join(
-            opportunities_table,
-            followups_table.c.opportunity_id == opportunities_table.c.opportunity_id,
-        ))
-        .where(followups_table.c.status == "pending")
-        .order_by(followups_table.c.due_at.asc())
-        .limit(500)
-    )
-    with _get_engine().connect() as connection:
-        rows = connection.execute(stmt).all()
-    due = []
-    for raw_followup, raw_opportunity in rows:
-        followup = FollowUp.model_validate_json(raw_followup)
-        opportunity = Opportunity.model_validate_json(raw_opportunity)
-        if followup.due_at.astimezone(timezone.utc) > now:
-            continue
-        if (followup.note == "Son başvuru günü için Telegram hatırlatması"
-                and followup.due_at.astimezone(timezone.utc).date() != now.date()):
-            # Deadline notice is for that calendar day only; application check-ins
-            # remain overdue until the owner resolves them.
-            continue
-        if opportunity.status in {"closed", "rejected"}:
-            continue
-        # Only public job information, no original followup note or private person data.
-        due.append({
-            "title": opportunity.title[:90],
-            "company": opportunity.company[:70],
-            "job_url": str(opportunity.job_url) if opportunity.job_url else None,
-            "due_at": followup.due_at.astimezone(timezone.utc).date().isoformat(),
-            "reminder_type": ("application_deadline"
-                              if followup.note == "Son başvuru günü için Telegram hatırlatması"
-                              else "application_followup"),
-        })
-    return {"status": "ready", "due_count": len(due), "items": due[:10], "bounded": True}
-
-
-@router.get("/internal/gmail/review-summary")
-def gmail_review_summary(request: Request) -> dict[str, object]:
-    """Gmail OAuth permission is read-only. Nothing personal leaves Render.
-
-    This endpoint is an optional, *disabled by default* pilot. Only signed
-    first-party main-branch scheduled or owner-dispatched workflow can read it.
-    """
-    _require_github_oidc(
-        request, workflow=MAIL_REVIEW_WORKFLOW,
-        events=frozenset({"schedule", "workflow_dispatch"}),
-    )
-    from .gmail_reader import configured, read_readonly
-
-    if os.getenv("CAREERHUNTER_GMAIL_READONLY_ENABLED", "") != "true":
-        return {"status": "disabled", "reason": "owner_opt_in_required"}
-    if not configured():
-        return {"status": "not_configured", "reason": "private_oauth_missing"}
-    # Read-only daily digest does not require a database write role.
-    # An owner may separately opt in to durable hash-only deduplication.
-    if os.getenv("CAREERHUNTER_GMAIL_LEDGER_ENABLED") == "true":
-        from .private_site import _settings
-        return read_readonly(max_results=20, ledger_url=_settings()[2]).as_dict()
-    return read_readonly(max_results=20).as_dict()
-

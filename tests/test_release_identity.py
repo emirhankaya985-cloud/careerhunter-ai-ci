@@ -53,4 +53,6 @@ def test_production_acceptance_requires_exact_render_release():
     assert 'code, deployed = get("/versionz")' in content
     assert 'deployed.strip().lower() != expected' in content
     assert 'get("/readyz")' in content
-    assert 'code != 401' in content
+    assert 'if code != 404' in content
+    assert '/internal/owner/mail/send' in content
+    assert '/internal/cv-vault' in content

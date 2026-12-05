@@ -76,11 +76,9 @@ def test_owner_login_browse_and_logout(private_client):
 
     people = client.get("/?view=people")
     assert people.status_code == 200
-    assert "Test &lt;script&gt;" in people.text
-    assert "Hello &lt;img" in people.text
-    assert '<script>alert(1)</script>' not in people.text
-    assert "Hazır mesajı görüntüle" in people.text
-    assert "Gönder" not in people.text
+    assert "Doğrulanmış başvuru e-posta adresleri" in people.text
+    assert "Bu e-postayı gönder" not in people.text
+    assert "Gmail e-posta durumu" not in people.text
 
     jobs = client.get("/?view=jobs")
     assert jobs.status_code == 200
@@ -221,7 +219,7 @@ def test_person_template_escapes_unsafe_contact_links():
     )
     assert 'href="javascript:' not in html
     assert 'href="data:' not in html
-    assert html.count('href="#"') >= 2
+    assert "Untrusted" not in html
 
 
 
@@ -277,31 +275,22 @@ def test_postgres_dashboard_connections_are_transaction_read_only(monkeypatch):
         site._get_engine.cache_clear()
 
 
-def test_owner_only_application_and_evidence_views(private_client):
-    from datetime import timedelta
-    from careerhunter.models import Opportunity, FollowUp, utc_now
-    client, repo = private_client
-    repo.upsert_opportunity(Opportunity(
-        opportunity_id="greenhouse:0",
-        title="Junior Python Developer",
-        company="Example",
-        status="applied",
-        applied_at=utc_now(),
-    ))
-    repo.upsert_followup(FollowUp(
-        followup_id="manual-followup:greenhouse:0",
-        opportunity_id="greenhouse:0",
-        due_at=utc_now() + timedelta(days=7),
-        note="Check reply before reaching out",
-    ))
-    assert client.get("/?view=applications", follow_redirects=False).status_code == 303
-    client.post("/login", data={"password": "local-testing-secret-password-123"})
-    response = client.get("/?view=applications")
-    assert response.status_code == 200
-    assert "Junior Python Developer" in response.text
-    assert "Check reply before reaching out" in response.text
-    assert "Uygun uzaktan ilan arşivi" in response.text
-    assert "Başvuruldu durumu yalnızca gerçek başvuru kullanıcı tarafından doğrulanınca işlenir" in response.text
-    page = client.get("/?view=jobs")
-    assert "Henüz doğrulanmadı" in page.text
-    assert "Başvurular ve Takipler" in page.text
+
+def test_dashboard_lists_only_verified_application_addresses_without_mail_controls():
+    from careerhunter.models import Contact
+    html = render_dashboard(
+        heading="Doğrulanmış başvuru e-postaları",
+        subtitle="Only verified application addresses", view="people",
+        people=[Contact(
+            person_id="job-email-1", name="Hiring Team", company="Example",
+            role="Recruiting", category="job_application_email",
+            email_public="jobs@example.org",
+            primary_source_url="https://boards.greenhouse.io/example/jobs/1",
+        )], metrics={}, countries=[], latest=None, job_rows=[], query="", page=1,
+        has_next=False,
+    )
+    assert "jobs@example.org" in html
+    assert "İlanı ve kanıtı aç" in html
+    for forbidden in ("Gmail e-posta durumu", "Bu e-postayı gönder",
+                      "Hazır mesajı görüntüle", "/internal/owner/mail/"):
+        assert forbidden not in html

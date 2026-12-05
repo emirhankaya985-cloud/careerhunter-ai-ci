@@ -48,7 +48,7 @@ button{width:100%;margin-top:18px;background:#6de3bc;border:0;border-radius:10px
 </style></head><body><main class="panel">
 <div class="logo">✦ CAREERHUNTER AI <span style="color:#637c9d">/ PRIVATE</span></div>
 <h1>Kariyer merkezine<br>hoş geldin.</h1>
-<p>İş fırsatları, kişiler ve mesaj taslakları yalnızca sana özel.</p>
+<p>İş fırsatları ve doğrulanmış başvuru e-posta adresleri yalnızca sana özel.</p>
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 <form action="/login" method="post" autocomplete="on">
 <label for="password">Özel erişim şifren</label>
@@ -98,7 +98,7 @@ form.search{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}input.searchinput{
 .details{margin-top:16px;border-top:1px solid #293b50;padding-top:15px}
 details summary{cursor:pointer;color:#8fe7cb;font-weight:700}
 .draft{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;background:#0b1525;border:1px solid #263c52;padding:14px;border-radius:10px;margin-top:14px}
-.mailbox{margin-top:16px;padding-top:14px;border-top:1px solid #293b50}.mailbox select,.mailbox input,.mailbox textarea{display:block;width:100%;margin:8px 0 12px;padding:10px;border:1px solid #41536b;border-radius:8px;background:#0b1525;color:#eaf1fb;font:inherit}.mailbox textarea{min-height:170px}.mailstatus{margin:10px 0;color:#abd4c6}.mail-send{background:#e8bd6e;color:#2a1d08}
+
 .empty{color:#b4c3d8;padding:30px 0;text-align:center}.pagination{display:flex;justify-content:flex-end;gap:10px;margin:18px 0}
 .pagebtn{border:1px solid #48637a;border-radius:9px;padding:9px 14px;color:#c9dbed}
 footer{margin-top:40px;color:#627997;font-size:12px}.tablewrap{overflow-x:auto}
@@ -114,8 +114,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <div class="links">
 <a class="navlink {% if view=='overview' %}selected{% endif %}" href="/">◈ &nbsp; Genel Bakış</a>
 <a class="navlink {% if view=='jobs' %}selected{% endif %}" href="/?view=jobs">⌕ &nbsp; İş İlanları</a>
-<a class="navlink {% if view=='people' %}selected{% endif %}" href="/?view=people">♧ &nbsp; Kişiler ve Taslaklar</a>
-<a class="navlink {% if view=='applications' %}selected{% endif %}" href="/?view=applications">◷ &nbsp; Başvurular ve Takipler</a>
+<a class="navlink {% if view=='people' %}selected{% endif %}" href="/?view=people">✉ &nbsp; Başvuru E-postaları</a>
 </div></div>
 <div class="sidebarbottom">◉ Özel oturum açık
 <form method="post" action="/logout"><button class="logout" type="submit">Güvenli çıkış ↗</button></form>
@@ -128,8 +127,8 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <div class="metrics">
 <div class="tile"><div class="statlabel">TOPLAM İLAN</div><b>{{ "{:,}".format(metrics.total).replace(",",".") }}</b><div class="muted small">Veritabanındaki bütün ilanlar</div></div>
 <div class="tile"><div class="statlabel">SON 24 SAAT YENİ</div><b>{{ metrics.new }}</b><div class="muted small">Yeni görülen ilanlar</div></div>
-<div class="tile"><div class="statlabel">KAYITLI KİŞİ</div><b>{{ metrics.people }}</b><div class="muted small">Kaynaklara bağlı kayıtlar</div></div>
-<div class="tile"><div class="statlabel">HAZIR TASLAK</div><b>{{ metrics.drafts }}</b><div class="muted small">Gönderim otomatik değil</div></div>
+<div class="tile"><div class="statlabel">DOĞRULANMIŞ BAŞVURU ADRESİ</div><b>{{ metrics.people }}</b><div class="muted small">İlanlarda doğrulanan adresler</div></div>
+<div class="tile"><div class="statlabel">MAIL GÖNDERİMİ</div><b>{{ metrics.drafts }}</b><div class="muted small">Devre dışı</div></div>
 </div>
 <div class="columns">
 <section class="panel"><div class="row space"><h2>🌍 Dört ülke takipçisi</h2><span class="muted small">İlan konumu</span></div>
@@ -141,7 +140,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <section class="panel"><h2>⚡ Sistem durumu</h2>
 <div class="steps"><div class="step"><span class="dot">●</span> Veritabanı sorgusu başarılı</div>
 <div class="step"><span class="dot">●</span> Son kayıtlar okunabiliyor</div>
-<div class="step"><span class="dot">●</span> Mesajlar yalnızca inceleme amaçlı</div></div>
+<div class="step"><span class="dot">●</span> Gönderim devre dışı</div></div>
 <p class="hint">Son veritabanı çalışması:
 <strong>{{ latest.slot if latest else 'Henüz kayıt yok' }}</strong> ·
 {{ latest.status if latest else 'Bilinmiyor' }}
@@ -170,78 +169,22 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% elif j.verification_status == "SOURCE_ERROR" %}Kaynak hatası — teyit gerekli
 {% elif j.verification_status == "CLOSED_CONFIRMED" %}Kapanış doğrulandı
 {% else %}Henüz doğrulanmadı{% endif %}</div>
-{% if j.verification_evidence_url %}<div><a class="link small" href="{{ j.verification_evidence_url|safe_href }}" target="_blank" rel="noopener noreferrer">ATS kanıtını aç ↗</a></div>{% endif %}</td><td>{{ j.company }}</td><td>{{ j.location }}</td>
-<td><span class="tag">{{ j.match_score if j.match_score is not none else "—" }}/100</span><div class="small muted">{{ "AI analizi" if j.match_method == "llm" else "Profil puanı" }}</div><div class="small muted">{{ "Türkiye: uygun kanıt" if j.eligibility_status == "eligible" else "Türkiye: uygun değil" if j.eligibility_status == "ineligible" else "Çalışma koşulu: teyit gerekli" }}</div><details><summary class="small">Neden bu puan?</summary>{% for reason in j.score_reasons[:5] %}<div class="small muted">{{ reason }}</div>{% endfor %}</details></td>
-<td><a class="link" href="{{ j.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlana git ↗</a><div><a class="link small" href="/applications/new?source={{ j.source|urlencode }}&job_id={{ j.job_id|urlencode }}">Başvuru kaydı ↗</a></div>
-<div class="job-review" data-source="{{ j.source }}" data-job-id="{{ j.job_id }}"><span class="job-review-state small muted">{% set decision=job_review_states.get(j.source ~ ':' ~ j.job_id, '') %}{% if decision == 'saved' %}Kaydedildi{% elif decision == 'approved' %}Başvuru adayı olarak onaylandı{% elif decision == 'rejected' %}Elendi{% else %}Henüz karar verilmedi{% endif %}</span><div class="row">
-<button type="button" class="pagebtn job-review-action" data-decision="saved">Kaydet</button><button type="button" class="pagebtn job-review-action" data-decision="approved">Aday olarak onayla</button><button type="button" class="pagebtn job-review-action" data-decision="rejected">Ele</button></div></div></td></tr>{% else %}<tr><td colspan="5" class="empty">Bu aramada sonuç bulunamadı.</td></tr>{% endfor %}
+{% if j.verification_evidence_url %}<div><a class="link small" href="{{ j.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">ATS kanıtını aç ↗</a></div>{% endif %}</td><td>{{ j.company }}</td><td>{{ j.location }}</td>
+<td><span class="tag">{{ j.match_score if j.match_score is not none else "—" }}/100</span><div class="small muted">{{ "AI analizi" if j.match_method == "llm" else "Profil puanı" }}</div><div class="small muted">{{ "Türkiye: uygun kanıt" if j.eligibility_status == "eligible" else "Türkiye: uygun değil" if j.eligibility_status == "ineligible" else "Çalışma koşulu: teyit gerekli" }}</div><div class="small muted">Puan profiline göre hesaplanır.</div></td><td><a class="link" href="{{ j.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlana git ↗</a>{% if j.verification_evidence_url %}<div><a class="link small" href="{{ j.verification_evidence_url|safe_href }}" target="_blank" rel="noopener noreferrer">Kanıt ↗</a></div>{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="empty">Bu aramada sonuç bulunamadı.</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="pagination">
 {% if page>1 %}<a class="pagebtn" href="/?view=jobs&q={{ query|urlencode }}&sort={{ sort }}&page={{ page-1 }}">← Önceki</a>{% endif %}
 {% if has_next %}<a class="pagebtn" href="/?view=jobs&q={{ query|urlencode }}&sort={{ sort }}&page={{ page+1 }}">Sonraki →</a>{% endif %}
-</div><p class="small muted">“Aday olarak onayla” ilanı başvuru listene alır; işverene başvuru veya e-posta göndermez.</p></section>
-<script>
-async function jobReviewPost(data){const c=await fetch('/internal/owner/job-review/csrf',{credentials:'same-origin'});if(!c.ok)throw Error('Oturum doğrulanamadı');const csrf=(await c.json()).csrf_token;const r=await fetch('/internal/owner/job-review',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Karar kaydedilemedi');return d}
-document.querySelectorAll('.job-review').forEach(box=>{box.querySelectorAll('.job-review-action').forEach(button=>button.addEventListener('click',async()=>{const state=box.querySelector('.job-review-state');const old=state.textContent;button.disabled=true;try{const d=await jobReviewPost({source:box.dataset.source,job_id:box.dataset.jobId,decision:button.dataset.decision});state.textContent=d.decision==='saved'?'Kaydedildi':d.decision==='approved'?'Başvuru adayı olarak onaylandı':'Elendi'}catch(err){state.textContent=old+' · '+err.message}finally{button.disabled=false}}))});
-</script>
-{% elif view=='applications' %}
-<section class="panel"><h2>📋 Uygun uzaktan ilan arşivi</h2>
-<p class="muted">Güçlü profil eşleşmesi, uzaktan çalışma ve Türkiye'den çalışma uygunluğu doğrulanmış ilanlar otomatik kaydedilir. Başvuru kayıtları salt okunurdur; Başvuruldu durumu yalnızca gerçek başvuru kullanıcı tarafından doğrulanınca işlenir.</p>
-<div class="tablewrap"><table><thead><tr><th>POZİSYON</th><th>ŞİRKET</th><th>DURUM</th><th>BAŞVURU TARİHİ</th><th>İLAN</th></tr></thead><tbody>
-{% for a in applications %}<tr><td><strong>{{ a.title }}</strong><div class="small muted">{{ a.opportunity_id }}</div></td><td>{{ a.company }}</td>
-<td><span class="tag">{{ a.status }}</span>{% if a.cv_sha256 %}<div class="small muted">CV özeti kayıtlı</div>{% endif %}</td>
-<td>{{ a.applied_at.strftime("%Y-%m-%d") if a.applied_at else "—" }}</td>
-<td>{% if a.job_url %}<a class="link" href="{{ a.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlana git ↗</a>{% endif %}</td></tr>
-{% else %}<tr><td colspan="5" class="empty">Şu an bütün ölçütleri karşılayan arşivlenmiş ilan yok. Yeni ilan taramalarında otomatik kontrol edilecek.</td></tr>{% endfor %}
-</tbody></table></div></section>
-<section class="panel"><h2>⏰ Bekleyen takipler</h2>
-<div class="tablewrap"><table><thead><tr><th>SON TARİH</th><th>İLİŞKİLİ BAŞVURU</th><th>NOT</th></tr></thead><tbody>
-{% for f in followups %}<tr><td>{{ f.due_at.strftime("%Y-%m-%d") }}</td>
-<td>{{ f.opportunity_id or "Kişi takip kaydı" }}</td><td>{{ f.note }}</td></tr>
-{% else %}<tr><td colspan="3" class="empty">Bekleyen takip bulunmuyor.</td></tr>{% endfor %}
-</tbody></table></div></section>
+</div></section>
+
 {% elif view=='people' %}
-<div class="panel"><h2>👥 Kişi kayıtları ve kişisel mesajlar</h2>
-<p class="muted">Her kartta bulunan kaynak ve hazırlanmış mesajı inceleyebilirsin.
-İletişim adresi doğrulanmamış kişiler otomatik olarak gönderilebilir kabul edilmez.</p></div>
-<div class="panel"><h2>✉ Gmail e-posta durumu</h2><p id="mail-setup" class="mailstatus" role="status">E-posta durumu kontrol ediliyor…</p><div class="small muted">Sistem kendiliğinden e-posta yollamaz. Her alıcıyı ve her mesajı ayrıca onaylaman gerekir.</div></div>
-<div class="cards">{% for c in people %}
-<article class="person"><div class="row space"><h3>{{ c.name }}</h3><span class="tag">{{ c.status }}</span></div>
-<div class="role">{{ c.role }} · {{ c.company }}</div>
-{% if c.email_public %}<div class="small">✉ {{ c.email_public }}</div>{% else %}<div class="small muted">✉ Doğrulanmış e-posta bulunamadı</div>{% endif %}
-{% if c.linkedin_url %}<a class="link small" href="{{ c.linkedin_url|safe_href }}" target="_blank" rel="noopener noreferrer">LinkedIn profilini aç ↗</a>{% endif %}
-{% if c.primary_source_url %}<div><a class="link small" href="{{ c.primary_source_url|safe_href }}" target="_blank" rel="noopener noreferrer">Kaynak kanıtını aç ↗</a></div>{% endif %}
-<div class="details"><details><summary>Hazır mesajı görüntüle</summary>
-{% if c.message_variant_a %}<div class="small muted" style="margin-top:12px">İngilizce taslak</div><div class="draft">{{ c.message_variant_a }}</div>{% endif %}
-{% if c.message_variant_a_tr %}<div class="small muted" style="margin-top:12px">Türkçe taslak</div><div class="draft">{{ c.message_variant_a_tr }}</div>{% endif %}
-{% if not c.message_variant_a and not c.message_variant_a_tr %}<p class="muted">Bu kişi için henüz taslak yok.</p>{% endif %}
-</details></div>
-<div class="mailbox" data-person="{{ c.person_id }}">
-{% if c.status == "approved_by_user" %}<div class="mailstatus">✓ Bu kişi panelden onaylanmış</div>
-{% elif c.person_id in (mail_eligible_people|default([])) %}
-<label class="small"><input type="checkbox" class="approve-confirm"> Kaynağı kontrol ettim; bu herkese açık, işle ilgili İK/recruiter adresi ve bu kişiye yazmayı onaylıyorum.</label>
-<button type="button" class="action approve-contact">Kişiyi e-posta için onayla</button>
-{% else %}<div class="small muted">E-posta gönderimi için herkese açık doğrulanmış İK/recruiter adresi ve kaynak kanıtı gerekli. Özel adres tahmin edilmez.</div>{% endif %}
-{% if (mail_jobs_by_person|default({})).get(c.person_id) %}
-<label for="job-{{ loop.index }}" class="small">İlgili uzaktan ilan</label><select id="job-{{ loop.index }}" class="mail-job"><option value="">İlan seç</option>{% for j in (mail_jobs_by_person|default({})).get(c.person_id, []) %}<option value="{{ j.source }}|{{ j.job_id }}">{{ j.title }} · {{ j.match_score or 0 }}/100</option>{% endfor %}</select>
-<button type="button" class="action prepare-mail">İlana özel taslak hazırla</button>
-<div class="mail-editor" hidden><div class="small muted recipient-preview"></div><label class="small">Konu</label><input class="mail-subject" maxlength="160"><label class="small">Mesaj (göndermeden önce düzenleyebilirsin)</label><textarea class="mail-body" maxlength="12000"></textarea><label class="small"><input type="checkbox" class="send-confirm"> Alıcıyı, ilanı ve mesajın tamamını kontrol ettim; bu e-postayı şimdi gönder.</label><button type="button" class="action mail-send">Bu e-postayı gönder</button></div>
-{% else %}<div class="small muted">Bu şirket için doğrulanmış, uygun uzaktan ilan bulunmuyor.</div>{% endif %}
-<div class="mailstatus" role="status" aria-live="polite"></div></div>
-</article>{% else %}<p class="empty">Henüz kayıtlı kişi bulunmuyor.</p>{% endfor %}</div>
-<script>
-async function ownerCsrf(){const r=await fetch('/internal/owner/mail/csrf',{credentials:'same-origin'});if(!r.ok)throw Error('Oturum doğrulanamadı');return (await r.json()).csrf_token}
-async function mailPost(url,data){const csrf=await ownerCsrf();const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(data)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'İşlem tamamlanamadı');return d}
-fetch('/internal/owner/mail/status',{credentials:'same-origin'}).then(r=>r.ok?r.json():Promise.reject()).then(s=>{const el=document.getElementById('mail-setup');el.textContent=s.status==='ready'?'E-posta hazır · onaylı İK kişisi: '+s.approved_contact_count+' · otomatik yollama kapalı':'E-posta kapalı · Gmail gönderme yetkisi: '+(s.send_oauth_present?'var':'eksik')+' · e-posta anahtarı: '+(s.send_enabled?'açık':'kapalı')+' · kayıtlı onaylı İK kişisi: '+s.approved_contact_count+' · güvenli gönderim kaydı: '+(s.receipt_writer_present?'hazır':'eksik')}).catch(()=>{document.getElementById('mail-setup').textContent='Gmail e-posta durumu okunamadı.'});
-document.querySelectorAll('.mailbox').forEach(box=>{
- const person_id=box.dataset.person,status=box.querySelector('.mailstatus');
- box.querySelector('.approve-contact')?.addEventListener('click',async e=>{try{if(!box.querySelector('.approve-confirm').checked)throw Error('Önce herkese açık kaynak ve alıcıyı kontrol edip onayla.');await mailPost('/internal/owner/mail/contact/approve',{person_id,confirm_public_professional_contact:true});status.textContent='✓ Kişi onaylandı. Taslak hazırlayabilirsin.';e.currentTarget.remove();box.querySelector('.approve-confirm').closest('label').remove()}catch(err){status.textContent=err.message}});
- box.querySelector('.prepare-mail')?.addEventListener('click',async()=>{try{const [source,job_id]=(box.querySelector('.mail-job').value||'').split('|');if(!source||!job_id)throw Error('Önce ilan seç.');const d=await mailPost('/internal/owner/mail/draft',{person_id,source,job_id});box.dataset.job=source+'|'+job_id;box.querySelector('.recipient-preview').textContent=`Alıcı: ${d.recipient_name} <${d.recipient_address}> · Kanıt: ${d.contact_evidence_url} · İlan: ${d.job_title} — ${d.company} · Eşleşen beceriler: ${d.matched_profile_skills.join(', ')||'yok'}`;box.querySelector('.mail-subject').value=d.subject;box.querySelector('.mail-body').value=d.body;box.querySelector('.mail-editor').hidden=false;status.textContent=d.telegram_approval_notified?'Taslak hazır; tam metin Telegram’a onay için gönderildi.':'Taslak hazır; Telegram onay bildirimi gönderilemedi. Panelden inceleyebilirsin.'}catch(err){status.textContent=err.message}});
- box.querySelector('.mail-send')?.addEventListener('click',async()=>{try{if(!box.querySelector('.send-confirm').checked)throw Error('Önce açık onay kutusunu işaretle.');if(!window.confirm('Bu kişiye düzenlenmiş e-postayı şimdi göndermek istiyor musun?'))return;const [source,job_id]=(box.dataset.job||'|').split('|');const d=await mailPost('/internal/owner/mail/send',{person_id,source,job_id,subject:box.querySelector('.mail-subject').value,body:box.querySelector('.mail-body').value,confirm_send:true});status.textContent=d.status==='sent'?'✓ E-posta Gmail tarafından kabul edildi.':'E-posta sonucu doğrulanmadı.'}catch(err){status.textContent=err.message}})
-});
-</script>
-{% endif %}
-<footer>🔐 Bu ekran yalnızca giriş yapan sahibine açıktır · E-posta taslağı ve gönderimi kişi bazında senin onayınla çalışır · © CareerHunter AI</footer>
+<section class="panel"><h2>✉ Doğrulanmış başvuru e-posta adresleri</h2>
+<p class="muted">Yalnızca resmi ilan metninde başvuruların e-posta ile kabul edildiği açıkça belirtilen kurumsal adresler görünür. Sistem e-posta taslağı veya gönderimi yapmaz.</p>
+<div class="tablewrap"><table><thead><tr><th>ŞİRKET</th><th>BAŞVURU E-POSTASI</th><th>İLAN KANITI</th></tr></thead><tbody>
+{% for c in people if c.email_public and c.category == 'job_application_email' %}<tr><td><strong>{{ c.company }}</strong></td><td><a class="link" href="mailto:{{ c.email_public }}">{{ c.email_public }}</a></td><td><a class="link" href="{{ c.primary_source_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlanı ve kanıtı aç ↗</a></td></tr>
+{% else %}<tr><td colspan="3" class="empty">Henüz resmi ilanda doğrulanmış başvuru e-posta adresi bulunmuyor.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}<footer>🔐 Bu ekran yalnızca giriş yapan sahibine açıktır · Yalnızca ilan tarama ve listeleme · © CareerHunter AI</footer>
 </main></div></body></html>
 """)
 
