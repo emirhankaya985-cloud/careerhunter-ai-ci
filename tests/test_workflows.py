@@ -55,12 +55,16 @@ def test_all_automatic_message_workflows_are_disabled():
     daily = (workflows / "daily.yml").read_text(encoding="utf-8")
     recovery = (workflows / "daily-recovery.yml").read_text(encoding="utf-8")
     live_check = (workflows / "e2e-verification.yml").read_text(encoding="utf-8")
-    report = (workflows / "telegram-report.yml").read_text(encoding="utf-8")
-    for content in (daily, recovery, live_check, report):
+    disabled = ("telegram-report.yml", "telegram-pairing.yml", "telegram-smoke.yml",
+                "weekly-production-report.yml", "weekly.yml")
+    for name in disabled:
+        assert "on: {}" in (workflows / name).read_text(encoding="utf-8")
+    contents = [path.read_text(encoding="utf-8") for path in workflows.glob("*.yml")]
+    for content in (daily, recovery, live_check, *contents):
         assert "TELEGRAM_BOT_TOKEN" not in content
         assert "TELEGRAM_CHAT_ID" not in content
         assert "GMAIL_SEND" not in content
-    assert "on: {}" in report
+        assert "NTFY_TOPIC" not in content
 
 
 def test_private_dashboard_has_no_mail_cv_application_or_followup_routes():

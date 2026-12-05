@@ -4,7 +4,7 @@ import pytest
 
 from careerhunter.models import RunStats, utc_now
 from careerhunter.orchestrator import Orchestrator
-from careerhunter.reporting.ops_summary import build_summary, notify
+from careerhunter.reporting.ops_summary import build_summary
 from careerhunter.database import SQLiteRepository
 
 
@@ -68,19 +68,6 @@ def test_manual_network_slot_does_not_require_daily_network_step():
     result = build_summary(sample_dashboard(), outcomes=stages(network="skipped"),
                            event="workflow_dispatch", sha="abcd")
     assert result["status"] == "success"
-
-
-def test_ntfy_report_contains_four_countries(monkeypatch):
-    captured = {}
-    monkeypatch.setattr("careerhunter.reporting.ops_summary.publish",
-                        lambda message, **kwargs: captured.update(message=message, **kwargs) or True)
-    summary = build_summary(sample_dashboard(), outcomes=stages(),
-                            event="schedule", sha="abcd")
-    assert notify(summary)
-    assert "US: 400 toplam / 60 yeni" in captured["message"]
-    assert "GB: 80 toplam / 10 yeni" in captured["message"]
-    assert "AU: 40 toplam / 5 yeni" in captured["message"]
-    assert "TR: 2 toplam / 0 yeni" in captured["message"]
 
 
 def test_job_collection_refuses_success_when_all_sources_fail(tmp_path, monkeypatch):
