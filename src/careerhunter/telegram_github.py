@@ -251,7 +251,9 @@ def digest_message(data: dict) -> tuple[str, list[dict]] | None:
         raise RuntimeError("Production digest did not return a successful scan")
     if not data.get("items"):
         return None
-    items = data["items"][:3]
+    items = [item for item in data["items"] if item.get("fit_status") == "strong_match"][:3]
+    if not items:
+        return None
     count = int(data.get("strong_count", 0))
     threshold = int(data.get("threshold", 75))
     lines = [

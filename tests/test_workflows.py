@@ -10,6 +10,7 @@ def test_hourly_collection_and_recovery_workflows_are_scan_only():
     assert "cron: '45 * * * *'" in recovery
     assert "python -m careerhunter run --slot jobs" in daily
     assert "GMAIL_SEND" not in daily
+    assert "python -m careerhunter.telegram_github --digest" in daily
     assert "NTFY_TOPIC" not in daily
     for token in ("GMAIL_SEND_REFRESH_TOKEN", "CAREERHUNTER_GMAIL_SEND_ENABLED",
                   "CAREERHUNTER_GMAIL_AUTO_OUTREACH_ENABLED"):
@@ -51,7 +52,7 @@ def test_mail_cv_and_application_followup_capabilities_are_removed():
         assert not (source / name).exists()
 
 
-def test_all_automatic_message_workflows_are_disabled():
+def test_only_telegram_digest_notification_is_enabled():
     workflows = ROOT / ".github/workflows"
     daily = (workflows / "daily.yml").read_text(encoding="utf-8")
     recovery = (workflows / "daily-recovery.yml").read_text(encoding="utf-8")
@@ -61,9 +62,12 @@ def test_all_automatic_message_workflows_are_disabled():
     for name in disabled:
         assert not (workflows / name).exists()
     contents = [path.read_text(encoding="utf-8") for path in workflows.glob("*.yml")]
-    for content in (daily, recovery, live_check, *contents):
+    assert "TELEGRAM_BOT_TOKEN" in daily
+    assert "TELEGRAM_CHAT_ID" in daily
+    for content in (recovery, live_check, *[item for item in contents if item != daily]):
         assert "TELEGRAM_BOT_TOKEN" not in content
         assert "TELEGRAM_CHAT_ID" not in content
+    for content in contents:
         assert "GMAIL_SEND" not in content
         assert "NTFY_TOPIC" not in content
 
