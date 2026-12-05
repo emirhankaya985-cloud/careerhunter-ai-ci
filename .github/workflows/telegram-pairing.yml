@@ -1,5 +1,0 @@
-# Disabled permanently for the scan-only CareerHunter workflow.
-name: CareerHunter Telegram Disabled
-on: {}
-permissions:
-  contents: read

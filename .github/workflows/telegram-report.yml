@@ -1,6 +1,0 @@
-# Disabled by the scan-only product policy. Scans save jobs and verified
-# application contact evidence to the database and private dashboard only.
-name: CareerHunter Messaging Disabled
-on: {}
-permissions:
-  contents: read
