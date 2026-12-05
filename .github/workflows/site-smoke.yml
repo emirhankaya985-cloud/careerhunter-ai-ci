@@ -2,9 +2,6 @@ name: Live Render dashboard smoke check
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - .github/workflows/site-smoke.yml
   schedule:
     - cron: '30 7 * * *'
 
@@ -78,49 +75,25 @@ jobs:
               "FAIL: private panel must disallow crawlers")
           print("PASS: owner-only site excluded from crawlers")
 
-          status, final_url, body, headers = get("/telegram/setup")
-          assert status == 200 and final_url.endswith("/login"), (
-              "FAIL: Telegram pairing page must require authentication")
-          assert "no-store" in headers.get("Cache-Control", ""), (
-              "FAIL: private Telegram setup must prohibit caching")
-          print("PASS: Telegram setup requires owner authentication")
-
-          # Verify newly deployed v2 routes really exist and are shielded.
-          # The old deployed app returns 404; public exposure returns 200.
+          # Disabled scan-only routes must not be present in the deployed app.
           for v2_path in (
               "/internal/owner/application-csrf",
               "/applications/new?source=ashby&job_id=smoke",
               "/internal/followups/due",
               "/internal/gmail/review-summary",
+              "/internal/owner/mail/send",
+              "/internal/cv-vault",
           ):
               request = urllib.request.Request(
                   base + v2_path,
-                  headers={"User-Agent": "CareerHunter-CI-V2/1.0"})
+                  headers={"User-Agent": "CareerHunter-CI-ScanOnly/1.0"})
               try:
                   with urllib.request.urlopen(request, timeout=40) as response:
                       code = response.status
               except urllib.error.HTTPError as exc:
                   code = exc.code
-              if code != 401:
+              if code != 404:
                   raise SystemExit(
-                      f"FAIL: v2 route missing or public: {v2_path} HTTP={code}")
-          print("PASS: v2 owner and OIDC routes deployed, anonymous requests denied")
+                      f"FAIL: disabled route is still exposed: {v2_path} HTTP={code}")
+          print("PASS: mail, application and CV routes are absent")
           PY
-
-  report_failed_health:
-    needs: health
-    if: always() && needs.health.result == 'failure' && github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Notify owner of failed production health check
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: PYTHONPATH=src python -m careerhunter.site_health_alert

@@ -11,9 +11,11 @@ def test_scheduled_health_check_requires_exact_runtime_sha():
     assert 'FAIL: Render live commit differs from GitHub main' in workflow
 
 
-def test_smoke_failure_retains_owner_notification_guard():
+def test_smoke_failure_does_not_send_notifications():
     workflow = (Path(__file__).resolve().parents[1] /
                 ".github/workflows/site-smoke.yml").read_text(encoding="utf-8")
-    assert "needs: health" in workflow
-    assert "needs.health.result == 'failure'" in workflow
-    assert "site_health_alert" in workflow
+    assert "TELEGRAM_BOT_TOKEN" not in workflow
+    assert "site_health_alert" not in workflow
+    for route in ("/internal/owner/mail/send", "/internal/cv-vault"):
+        assert route in workflow
+    assert "if code != 404" in workflow

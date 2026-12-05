@@ -16,8 +16,6 @@ jobs:
     timeout-minutes: 30
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-      NTFY_ACCEPTANCE_FILE: reports/ntfy-acceptance.json
       LLM_PROVIDER: rules
     steps:
       - uses: actions/checkout@v4
@@ -128,12 +126,11 @@ jobs:
                   "sponsorship": sum(1 for _, a in matches if a.get("status") == "sponsorship_or_rights_evidence"),
                   "source_errors": errors,
               }
-          payload = {"mode": "read_only", "country_count_scope": "declared_job_location_not_work_authorization", "country_counts_allow_multi_match": True, "commit_sha": "${{ github.sha }}", "snapshot_at": data.get("snapshot_at"), "snapshot_id": data.get("snapshot_id"), "countries": rows, "jobs": aggregates.get("total", len(jobs)), "new_24h": aggregates.get("new_24h", 0), "displayed_jobs": len(jobs), "people": len(data.get("contacts", [])), "drafts": sum(bool(c.get("message_variant_a") or c.get("message_variant_a_tr")) for c in data.get("contacts", [])), "ntfy_acceptance": "reports/ntfy-acceptance.json", "phone_delivery_claim": False}
+          payload = {"mode": "read_only", "country_count_scope": "declared_job_location_not_work_authorization", "country_counts_allow_multi_match": True, "commit_sha": "${{ github.sha }}", "snapshot_at": data.get("snapshot_at"), "snapshot_id": data.get("snapshot_id"), "countries": rows, "jobs": aggregates.get("total", len(jobs)), "new_24h": aggregates.get("new_24h", 0), "displayed_jobs": len(jobs)}
           out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
           print(json.dumps(payload, indent=2))
           PY
           cat reports/four-country/summary.json >> "$GITHUB_STEP_SUMMARY"
-          if [ -f reports/ntfy-acceptance.json ]; then cat reports/ntfy-acceptance.json >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Upload four-country artifact
         if: always()
         uses: actions/upload-artifact@v4

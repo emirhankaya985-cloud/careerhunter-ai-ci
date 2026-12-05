@@ -1,4 +1,4 @@
-"""Operational status and ntfy report for the scheduled production workflow.
+"""Operational status report for the scheduled production workflow.
 
 Never substitutes the dashboard page length for full-database aggregates.
 The source dashboard is one export; this module only reads its JSON data.
@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ..notifications.ntfy import publish
 
 COUNTRIES = {"US": "United States", "GB": "United Kingdom",
              "AU": "Australia", "TR": "Türkiye"}
@@ -29,7 +28,6 @@ def build_summary(data: dict[str, Any] | None, *, outcomes: dict[str, str],
         "status": "failed" if failed else "success",
         "event": event, "commit_sha": sha, "stages": outcomes,
         "failed_stages": failed, "mode": "production_collection",
-        "notification_delivery": "transport HTTP only; phone receipt unverified",
     }
     if data is None:
         summary["status"] = "failed"
@@ -73,41 +71,11 @@ def build_summary(data: dict[str, Any] | None, *, outcomes: dict[str, str],
     return summary
 
 
-def notify(summary: dict[str, Any]) -> bool:
-    ok = summary.get("status") == "success"
-    countries = summary.get("countries") or {}
-    rows = [
-        f"{code}: {counts['total']} toplam / {counts['new_24h']} yeni"
-        for code, counts in countries.items()
-    ]
-    message = "\n".join([
-        "✅ CareerHunter günlük raporu" if ok else "🚨 CareerHunter günlük çalışma hatası",
-        f"Durum: {summary.get('status', 'unknown')}",
-        f"Toplam ilan: {summary.get('total_jobs', 'N/A')}",
-        f"Son 24 saat yeni: {summary.get('new_jobs_24h', 'N/A')}",
-        f"Kişi: {summary.get('people', 'N/A')} | Taslak: {summary.get('drafts', 'N/A')}",
-        *rows,
-        f"Hatalı adımlar: {', '.join(summary.get('failed_stages', [])) or 'yok'}",
-        f"Commit: {str(summary.get('commit_sha', 'unknown'))[:12]}",
-    ])
-    return publish(message, title="CareerHunter günlük sonuç" if ok
-                   else "CareerHunter otomasyon hatası", priority=3 if ok else 4)
-
-
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=Path, default=Path("reports/daily-run.json"))
     p.add_argument("--snapshot", type=Path, default=Path("reports/dashboard.json"))
-    p.add_argument("--notify", action="store_true")
     args = p.parse_args()
-    if args.notify:
-        if not args.output.is_file():
-            print("Cannot notify: daily summary missing")
-            return 1
-        summary = json.loads(args.output.read_text(encoding="utf-8"))
-        sent = notify(summary)
-        print("Notification transport accepted" if sent else "Notification unavailable or rejected")
-        return 0 if sent else 1
     data = None
     if args.snapshot.is_file():
         try:

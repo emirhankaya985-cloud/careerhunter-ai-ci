@@ -145,12 +145,9 @@ def test_diagnosis_requires_exact_private_chat(monkeypatch):
     assert not run("private", int(OWNER) + 1)
 
 
-def test_health_workflow_schedules_diagnosis_not_repeated_pairing():
+def test_telegram_pairing_workflow_is_permanently_disabled():
     from pathlib import Path
     source = (Path(__file__).parents[1] /
               ".github/workflows/telegram-pairing.yml").read_text()
-    assert "cron: '9 7 * * *'" in source
-    assert "CHECK_MODE: ${{ inputs.mode || 'diagnose' }}" in source
-    assert "--diagnose" in source
-    assert "--pair" in source
-    assert "if: github.event_name == 'push'" in source
+    assert "on: {}" in source
+    assert "TELEGRAM_BOT_TOKEN" not in source
