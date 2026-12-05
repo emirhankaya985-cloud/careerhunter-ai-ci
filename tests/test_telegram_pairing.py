@@ -145,9 +145,8 @@ def test_diagnosis_requires_exact_private_chat(monkeypatch):
     assert not run("private", int(OWNER) + 1)
 
 
-def test_telegram_pairing_workflow_is_permanently_disabled():
+def test_telegram_pairing_workflow_is_removed():
     from pathlib import Path
     source = (Path(__file__).parents[1] /
-              ".github/workflows/telegram-pairing.yml").read_text()
-    assert "on: {}" in source
-    assert "TELEGRAM_BOT_TOKEN" not in source
+              ".github/workflows/telegram-pairing.yml")
+    assert not source.exists()

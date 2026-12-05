@@ -24,8 +24,9 @@ def test_mail_cv_and_followup_scheduled_workers_are_absent():
                  "gmail-review.yml", "gmail-owner-self-test.yml",
                  "gmail-acceptance.yml", "cv-vault-preflight.yml", "followup-reminder.yml"):
         assert not (workflows / name).exists()
-    pairing = (workflows / "telegram-pairing.yml").read_text(encoding="utf-8")
-    assert "telegram_mail_approval" not in pairing
+    for name in ("telegram-report.yml", "telegram-pairing.yml", "telegram-smoke.yml",
+                 "weekly-production-report.yml", "weekly.yml"):
+        assert not (workflows / name).exists()
 
 
 def test_read_only_live_acceptance_checks_disabled_mail_cv_and_application_routes():
@@ -58,7 +59,7 @@ def test_all_automatic_message_workflows_are_disabled():
     disabled = ("telegram-report.yml", "telegram-pairing.yml", "telegram-smoke.yml",
                 "weekly-production-report.yml", "weekly.yml")
     for name in disabled:
-        assert "on: {}" in (workflows / name).read_text(encoding="utf-8")
+        assert not (workflows / name).exists()
     contents = [path.read_text(encoding="utf-8") for path in workflows.glob("*.yml")]
     for content in (daily, recovery, live_check, *contents):
         assert "TELEGRAM_BOT_TOKEN" not in content

@@ -1,4 +1,0 @@
-name: CareerHunter Weekly Messaging Disabled
-on: {}
-permissions:
-  contents: read

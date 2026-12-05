@@ -1,4 +1,0 @@
-name: CareerHunter Telegram Smoke Disabled
-on: {}
-permissions:
-  contents: read
