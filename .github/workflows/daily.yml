@@ -43,3 +43,8 @@ jobs:
         run: pip install -e .
       - name: Scan ATS boards and save results directly to production PostgreSQL
         run: python -m careerhunter run --slot jobs
+      - name: Notify owner of new strong matches on Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m careerhunter.telegram_github --digest
