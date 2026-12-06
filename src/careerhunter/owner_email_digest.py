@@ -77,7 +77,16 @@ def main() -> int:
                 print("FAIL: Gmail did not acknowledge the message")
                 return 1
     except httpx.HTTPStatusError as exc:
-        print(f"FAIL: {stage} HTTP {exc.response.status_code}; response hidden")
+        reason = "unknown"
+        if stage == "oauth":
+            try:
+                candidate = exc.response.json().get("error")
+                if candidate in {"invalid_grant", "invalid_client", "unauthorized_client",
+                                 "invalid_request"}:
+                    reason = candidate
+            except (ValueError, TypeError, AttributeError):
+                pass
+        print(f"FAIL: {stage} HTTP {exc.response.status_code}; reason={reason}; response hidden")
         return 1
     except (httpx.HTTPError, ValueError, TypeError):
         print(f"FAIL: {stage} transport or response error; details hidden")
