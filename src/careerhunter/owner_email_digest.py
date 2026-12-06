@@ -55,6 +55,7 @@ def main() -> int:
     message["Subject"] = ("CareerHunter e-posta bağlantı testi" if test_mode else
                           f"CareerHunter: {len(matches)} yeni güçlü ilan")
     message.set_content("\n".join(lines))
+    stage = "oauth"
     try:
         with httpx.Client(timeout=20) as client:
             token_response = client.post("https://oauth2.googleapis.com/token", data={
@@ -67,6 +68,7 @@ def main() -> int:
                 print("FAIL: Gmail access token unavailable")
                 return 1
             raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+            stage = "gmail_send"
             response = client.post("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
                                    headers={"Authorization": f"Bearer {access_token}"},
                                    json={"raw": raw})
@@ -74,8 +76,11 @@ def main() -> int:
             if not response.json().get("id"):
                 print("FAIL: Gmail did not acknowledge the message")
                 return 1
+    except httpx.HTTPStatusError as exc:
+        print(f"FAIL: {stage} HTTP {exc.response.status_code}; response hidden")
+        return 1
     except (httpx.HTTPError, ValueError, TypeError):
-        print("FAIL: Gmail delivery failed; credentials and response are hidden")
+        print(f"FAIL: {stage} transport or response error; details hidden")
         return 1
     print("PASS: Gmail accepted owner job digest")
     return 0
