@@ -9,10 +9,10 @@ def test_hourly_collection_and_recovery_workflows_are_scan_only():
     assert "cron: '17 * * * *'" in daily
     assert "cron: '45 * * * *'" in recovery
     assert "python -m careerhunter run --slot jobs" in daily
-    assert "GMAIL_SEND" not in daily
+    assert "python -m careerhunter.owner_email_digest" in daily
     assert "python -m careerhunter.telegram_github --digest" in daily
     assert "NTFY_TOPIC" not in daily
-    for token in ("GMAIL_SEND_REFRESH_TOKEN", "CAREERHUNTER_GMAIL_SEND_ENABLED",
+    for token in ("CAREERHUNTER_GMAIL_SEND_ENABLED",
                   "CAREERHUNTER_GMAIL_AUTO_OUTREACH_ENABLED"):
         assert token not in daily
     assert "contents: read" in daily
@@ -67,8 +67,10 @@ def test_only_telegram_digest_notification_is_enabled():
     for content in (recovery, live_check, *[item for item in contents if item != daily]):
         assert "TELEGRAM_BOT_TOKEN" not in content
         assert "TELEGRAM_CHAT_ID" not in content
-    for content in contents:
+    email_smoke = (workflows / "owner-email-smoke.yml").read_text(encoding="utf-8")
+    for content in [item for item in contents if item not in (daily, email_smoke)]:
         assert "GMAIL_SEND" not in content
+    for content in contents:
         assert "NTFY_TOPIC" not in content
 
 
