@@ -1,0 +1,25 @@
+name: CareerHunter Owner Email Smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  owner-email-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
+      GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
+      GMAIL_SEND_CLIENT_SECRET: ${{ secrets.GMAIL_SEND_CLIENT_SECRET }}
+      GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e .
+      - name: Send one owner-only email test
+        run: python -m careerhunter.owner_email_digest --test
