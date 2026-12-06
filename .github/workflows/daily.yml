@@ -42,6 +42,7 @@ jobs:
       - name: Install collector
         run: pip install -e .
       - name: Scan ATS boards and save results directly to production PostgreSQL
+        id: scan
         run: python -m careerhunter run --slot jobs
       - name: Email owner new strong job matches
         env:
@@ -51,6 +52,7 @@ jobs:
           GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
         run: python -m careerhunter.owner_email_digest
       - name: Notify owner of new strong matches on Telegram
+        if: ${{ always() && steps.scan.outcome == 'success' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
