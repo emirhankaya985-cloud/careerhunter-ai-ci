@@ -1,0 +1,69 @@
+name: Gmail OAuth fresh credential check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/gmail-oauth-fresh-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Google refresh and Gmail send scope without sending mail
+        env:
+          GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
+          GMAIL_SEND_CLIENT_SECRET: ${{ secrets.GMAIL_SEND_CLIENT_SECRET }}
+          GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          keys = ("GMAIL_SEND_CLIENT_ID", "GMAIL_SEND_CLIENT_SECRET", "GMAIL_SEND_REFRESH_TOKEN")
+          values = [os.getenv(key, "").strip() for key in keys]
+          missing = [key for key, value in zip(keys, values) if not value]
+          if missing:
+              print("FAIL: missing configuration: " + ", ".join(missing))
+              raise SystemExit(1)
+          data = urllib.parse.urlencode(dict(zip(("client_id", "client_secret", "refresh_token"), values)) | {"grant_type": "refresh_token"}).encode()
+          request = urllib.request.Request("https://oauth2.googleapis.com/token", data=data, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"})
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+                  body = json.load(response)
+          except urllib.error.HTTPError as exc:
+              reason = "unknown"
+              try:
+                  candidate = json.loads(exc.read(16384)).get("error")
+                  if isinstance(candidate, str) and candidate in {"invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "invalid_scope", "access_denied"}:
+                      reason = candidate
+              except (ValueError, TypeError, AttributeError, OSError):
+                  pass
+              print(f"FAIL: OAuth HTTP {exc.code}; reason={reason}; response hidden")
+              raise SystemExit(1)
+          except (OSError, ValueError, TypeError):
+              print("FAIL: OAuth transport or response error; details hidden")
+              raise SystemExit(1)
+          if not isinstance(body, dict) or not isinstance(body.get("access_token"), str) or not body["access_token"]:
+              print("FAIL: OAuth response missing access token")
+              raise SystemExit(1)
+          print("PASS: OAuth refresh HTTP 200")
+          scopes = body.get("scope")
+          if not isinstance(scopes, str) or "https://www.googleapis.com/auth/gmail.send" not in scopes.split():
+              print("FAIL: Gmail send scope not explicitly confirmed")
+              raise SystemExit(1)
+          print("PASS: gmail.send scope verified; no email sent")
+          PY
