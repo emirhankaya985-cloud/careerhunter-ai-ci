@@ -2,12 +2,17 @@ name: CareerHunter Owner Email Smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/owner-email-smoke.yml
 
 permissions:
   contents: read
 
 jobs:
   owner-email-test:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[owner-email-test]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
