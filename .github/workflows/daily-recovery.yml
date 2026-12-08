@@ -7,6 +7,8 @@ on:
   schedule:
     # Run away from the top of the hour, after the primary :17 collection.
     - cron: '45 * * * *'
+    # Secondary guard in case GitHub delays/drops the first schedule.
+    - cron: '55 * * * *'
 
 permissions:
   contents: read
