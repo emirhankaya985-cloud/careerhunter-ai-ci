@@ -5,6 +5,7 @@ import hashlib
 import re
 from urllib.parse import urlsplit
 
+from .application_drafts import prepare_application_draft
 from .models import Contact, Job
 
 EMAIL_RE = re.compile(r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w-])", re.I)
@@ -69,13 +70,14 @@ def _source_is_official(job: Job) -> bool:
 
 
 def run_auto_outreach(repo, jobs: list[Job], *, dry_run: bool = False) -> dict[str, object]:
-    """Persist application email evidence only. No Gmail, profile, or CV access."""
+    """Persist application evidence and review-only text. Never send mail."""
     touched_jobs: list[Job] = []
     for job in jobs:
         address = _application_address(job) if _source_is_official(job) else None
         if not address:
             continue
         contact = _contact_for(job, address)
+        contact = prepare_application_draft(job, contact)
         job.application_method = "email"
         job.application_contact_id = contact.person_id
         touched_jobs.append(job)

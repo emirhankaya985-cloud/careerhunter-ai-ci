@@ -6,6 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .agents.job_hunter import SOURCE_CLASSES
+from .automatic_outreach import run_auto_outreach
 from .agents.ai_job_matcher import AIJobMatcher
 from .agents.job_matcher import RuleBasedMatcher
 from .config import load_yaml, project_path
@@ -122,6 +123,9 @@ class Orchestrator:
             stats.llm_calls = budget.calls if budget else 0
             stats.llm_tokens = budget.tokens if budget else 0
             stats.llm_cost_usd = budget.cost_usd if budget else 0
+        # Discover explicit ATS application addresses; never send outbound mail.
+        outreach = run_auto_outreach(self.repo, jobs, dry_run=dry_run)
+        print(f"Application contacts discovered: {outreach['discovered_contacts']}")
         # Focus affects the shortlist, never the full-board persistence/closure set.
         focused_jobs = [job for job in jobs
                         if location_countries(job.location) & focus
