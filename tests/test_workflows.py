@@ -52,7 +52,7 @@ def test_mail_cv_and_application_followup_capabilities_are_removed():
         assert not (source / name).exists()
 
 
-def test_only_telegram_digest_notification_is_enabled():
+def test_only_owner_notification_workflows_are_enabled():
     workflows = ROOT / ".github/workflows"
     daily = (workflows / "daily.yml").read_text(encoding="utf-8")
     recovery = (workflows / "daily-recovery.yml").read_text(encoding="utf-8")
@@ -64,11 +64,22 @@ def test_only_telegram_digest_notification_is_enabled():
     contents = [path.read_text(encoding="utf-8") for path in workflows.glob("*.yml")]
     assert "TELEGRAM_BOT_TOKEN" in daily
     assert "TELEGRAM_CHAT_ID" in daily
-    for content in (recovery, live_check, *[item for item in contents if item != daily]):
+    telegram_smoke_path = workflows / "owner-telegram-smoke.yml"
+    telegram_smoke = telegram_smoke_path.read_text(encoding="utf-8") if telegram_smoke_path.exists() else None
+    for content in (recovery, live_check, *[item for item in contents if item not in (daily, telegram_smoke)]):
         assert "TELEGRAM_BOT_TOKEN" not in content
         assert "TELEGRAM_CHAT_ID" not in content
     email_smoke = (workflows / "owner-email-smoke.yml").read_text(encoding="utf-8")
-    for content in [item for item in contents if item not in (daily, email_smoke)]:
+    oauth_check = (workflows / "gmail-oauth-fresh-check.yml").read_text(encoding="utf-8")
+    assert "https://oauth2.googleapis.com/token" in oauth_check
+    assert "gmail.send scope verified; no email sent" in oauth_check
+    assert "owner_email_digest" not in oauth_check
+    assert "gmail.googleapis.com/gmail/v1" not in oauth_check
+    if telegram_smoke is not None:
+        assert "workflow_dispatch:" in telegram_smoke
+        assert "schedule:" not in telegram_smoke
+        assert "python -m careerhunter.telegram_github --test" in telegram_smoke
+    for content in [item for item in contents if item not in (daily, email_smoke, oauth_check)]:
         assert "GMAIL_SEND" not in content
     for content in contents:
         assert "NTFY_TOPIC" not in content
