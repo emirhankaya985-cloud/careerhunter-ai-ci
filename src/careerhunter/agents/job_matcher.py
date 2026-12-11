@@ -176,14 +176,18 @@ class RuleBasedMatcher:
         global_scope = remote and any(_contains(location, term) or _contains(requirement_text, term)
             for term in ("remote worldwide", "worldwide remote", "work from anywhere",
                          "global remote", "remote anywhere"))
-        if abroad_only and remote:
+        regional_remote = remote and not domestic and bool(re.search(
+            r"\bremote\b[\s,()/-]*(?:united states|usa|us|united kingdom|uk|european union|eu)\b"
+            r"(?:\s+only)?[\s)]*$", location
+        ))
+        if (abroad_only or regional_remote) and remote:
             job.turkey_eligibility = "ineligible"
             job.eligibility_status = "ineligible"
             remote_points = 5
         elif explicit_turkey or domestic:
             job.turkey_eligibility = "verified"
             job.eligibility_status = "eligible"
-            remote_points = 16 if remote and not hybrid else 10 if local_city else 0
+            remote_points = 20 if remote and not hybrid else 10 if local_city else 0
         elif global_scope:
             job.turkey_eligibility = "unknown"
             job.eligibility_status = "needs_review"
@@ -203,6 +207,7 @@ class RuleBasedMatcher:
         degree_completed = any(_contains(requirement_text, phrase) for phrase in (
             "completed bachelor's degree required", "must have completed your degree",
             "completed bachelor’s degree required", "mezuniyet şartı",
+            "degree in computer science is required", "degree in software engineering is required",
         ))
         fee = any(_contains(requirement_text, phrase) for phrase in (
             "application fee of", "fee is required to apply", "başvuru ücreti zorunludur",
