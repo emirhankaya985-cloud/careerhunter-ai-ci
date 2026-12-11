@@ -3,10 +3,6 @@ name: Hourly Career Intelligence
 # GitHub Actions owns the schedule and runs the collector directly.
 # The website is an optional viewer; collection does not call Render.
 on:
-  # Validate collector workflow edits immediately, without sending notifications.
-  push:
-    branches: [main]
-    paths: [.github/workflows/daily.yml]
   workflow_dispatch:
   schedule:
     # Avoid GitHub's top-of-hour queue load; preserve one scan per hour.
