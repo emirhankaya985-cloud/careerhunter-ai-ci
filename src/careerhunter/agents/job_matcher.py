@@ -69,15 +69,19 @@ class RuleBasedMatcher:
         title = fold(job.title)
         location = fold(job.location)
         text = fold(f"{job.title} {job.location} {job.description[:18000]}")
+        worldwide_location = any(_contains(location, term) for term in (
+            "home based - worldwide", "home based worldwide", "home-based worldwide",
+            "worldwide remote", "remote worldwide",
+        ))
         # Some ATS feeds encode Remote Worldwide only in the location field.
         # Do not infer global work eligibility from a bare "Remote" label.
         remote = (job.remote_type == "remote" or _contains(title, "remote")
-                  or _contains(location, "remote"))
+                  or _contains(location, "remote") or worldwide_location)
         # The ATS may encode remote scope only in the title/location while its
         # normalized remote_type remains unknown. Preserve that source evidence
         # so downstream application gates do not discard a listed remote role.
         if job.remote_type == "unknown" and (
-            _contains(title, "remote") or _contains(location, "remote")
+            _contains(title, "remote") or _contains(location, "remote") or worldwide_location
         ):
             job.remote_type = "remote"
         junior_terms = self.keywords.get("junior", []) + [
@@ -144,6 +148,13 @@ class RuleBasedMatcher:
             ):
                 matched_family = True
                 break
+        if not matched_family and is_junior and _contains(title, "engineering"):
+            matched_family = any(_contains(requirement_text, signal) for signal in (
+                "software development", "software engineering", "write software",
+                "develop software", "backend systems", "test automation",
+            )) and any(any(_contains(role, term) for term in (
+                "software", "python", "backend", "developer", "qa"
+            )) for role in roles)
         generic_role_terms = {"engineer", "developer", "analyst", "support", "intern"}
         title_role = any(_contains(title, role) for role in roles if role)
         generic_overlap = any(_contains(title, x) for x in generic_role_terms)
@@ -173,25 +184,24 @@ class RuleBasedMatcher:
         hybrid = job.remote_type == "hybrid" or any(_contains(location, term) for term in (
             "hybrid", "hibrit"
         ))
-        global_scope = remote and any(_contains(location, term) or _contains(requirement_text, term)
+        global_scope = remote and (worldwide_location or any(
+            _contains(location, term) or _contains(requirement_text, term)
             for term in ("remote worldwide", "worldwide remote", "work from anywhere",
-                         "global remote", "remote anywhere"))
+                         "global remote", "globally remote", "remote anywhere")
+        ))
         regional_remote = remote and not domestic and bool(re.search(
             r"\bremote\b[\s,()/-]*(?:united states|usa|us|united kingdom|uk|european union|eu)\b"
-            r"(?:\s+only)?[\s)]*$", location
+            r"(?:\s+only)?[\s)]*$|^(?:united states|usa|us|united kingdom|uk|european union|eu)"
+            r"[\s,()/-]+remote\b", location
         ))
         if (abroad_only or regional_remote) and remote:
             job.turkey_eligibility = "ineligible"
             job.eligibility_status = "ineligible"
             remote_points = 5
-        elif explicit_turkey or domestic:
+        elif explicit_turkey or domestic or global_scope:
             job.turkey_eligibility = "verified"
             job.eligibility_status = "eligible"
             remote_points = 20 if remote and not hybrid else 10 if local_city else 0
-        elif global_scope:
-            job.turkey_eligibility = "unknown"
-            job.eligibility_status = "needs_review"
-            remote_points = 10
         else:
             job.turkey_eligibility = "unknown"
             job.eligibility_status = "needs_review"
@@ -222,7 +232,7 @@ class RuleBasedMatcher:
             total, gate_reason = min(total, 35), "Türkiye çalışma bölgesi dışında"
         elif not remote and not local_city:
             total, gate_reason = min(total, 49), "Türkiye uzaktan veya İstanbul/Sakarya yerel uyumu yok"
-        elif not (explicit_turkey or domestic) or degree_completed:
+        elif not (explicit_turkey or domestic or global_scope) or degree_completed:
             total, gate_reason = min(total, 69), "Türkiye’de çalışma ya da tamamlanmış diploma şartı doğrulanmalı"
         elif career_points != 20:
             total, gate_reason = min(total, 59), "Hedef meslek ailesi doğrulanmadı"
@@ -234,6 +244,8 @@ class RuleBasedMatcher:
             "Deneyim seviyesi: " + job.experience_level,
             "Türkiye'den çalışma: " + job.turkey_eligibility,
         ]
+        if global_scope and job.eligibility_status == "eligible" and not (explicit_turkey or domestic):
+            job.score_reasons.append("İlanda dünya geneli uzaktan çalışma açıkça belirtiliyor")
         if gate_reason:
             job.score_reasons.append(gate_reason)
         if requires_senior_experience:
