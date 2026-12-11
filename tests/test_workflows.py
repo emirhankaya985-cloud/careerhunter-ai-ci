@@ -9,8 +9,12 @@ def test_hourly_collection_and_recovery_workflows_are_scan_only():
     assert "cron: '17 * * * *'" in daily
     assert "cron: '45 * * * *'" in recovery
     assert "python -m careerhunter run --slot jobs" in daily
-    assert "python -m careerhunter.owner_email_digest" in daily
+    assert "workflow_dispatch:" in daily
+    assert "  push:" not in daily
+    assert "python -m careerhunter.owner_email_digest" not in daily
+    assert "GMAIL_SEND" not in daily
     assert "python -m careerhunter.telegram_github --digest" in daily
+    assert "github.event_name == 'schedule' && steps.scan.outcome == 'success'" in daily
     assert "NTFY_TOPIC" not in daily
     for token in ("CAREERHUNTER_GMAIL_SEND_ENABLED",
                   "CAREERHUNTER_GMAIL_AUTO_OUTREACH_ENABLED"):
