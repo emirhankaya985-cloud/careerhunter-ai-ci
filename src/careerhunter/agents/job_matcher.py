@@ -154,6 +154,7 @@ class RuleBasedMatcher:
             matched_family = any(_contains(requirement_text, signal) for signal in (
                 "software development", "software engineering", "write software",
                 "develop software", "backend systems", "test automation",
+                "software lifecycle", "testable code",
             )) and any(any(_contains(role, term) for term in (
                 "software", "python", "backend", "developer", "qa"
             )) for role in roles)
