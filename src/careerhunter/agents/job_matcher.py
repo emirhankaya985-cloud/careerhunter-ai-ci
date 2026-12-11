@@ -218,6 +218,17 @@ class RuleBasedMatcher:
 
         total = technical + experience_points + career_points + remote_points + freshness
         gate_reason = ""
+        accounting_required = _contains(title, "with accounting experience") or _contains(
+            requirement_text, "prior experience as an accountant or financial analyst"
+        )
+        accounting_known = any(any(_contains(fold(value), term) for term in (
+            "accounting", "accountant", "financial analyst", "muhasebe", "muhasebeci"
+        )) for key in ("experience", "skills") for value in self.profile.get(key, []))
+        mid_level_title = bool(re.search(r"\b(?:engineer|developer)\s+(?:ii|2)\b", title))
+        three_year_min = bool(min_years and min(min_years) >= 3) or bool(
+            explicit_min_years and max(explicit_min_years) >= 3
+        )
+        entry_years = bool(min_years and min(min_years) <= 2)
         degree_completed = any(_contains(requirement_text, phrase) for phrase in (
             "completed bachelor's degree required", "must have completed your degree",
             "completed bachelor’s degree required", "mezuniyet şartı",
@@ -237,6 +248,11 @@ class RuleBasedMatcher:
             total = min(total, 20)
         elif job.eligibility_status == "ineligible":
             total, gate_reason = min(total, 35), "Türkiye çalışma bölgesi dışında"
+        elif accounting_required and not accounting_known:
+            total, gate_reason = min(total, 59), "Muhasebe veya finans analisti deneyimi aranıyor"
+        elif three_year_min or (mid_level_title and not (entry_years or junior_evidence)):
+            job.experience_level = "mid"
+            total, gate_reason = min(total, 69), "Yeni mezun düzeyine uygun deneyim kanıtı bulunamadı"
         elif not remote and not local_city:
             total, gate_reason = min(total, 49), "Türkiye uzaktan veya İstanbul/Sakarya yerel uyumu yok"
         elif not (explicit_turkey or domestic or global_scope) or degree_completed:
