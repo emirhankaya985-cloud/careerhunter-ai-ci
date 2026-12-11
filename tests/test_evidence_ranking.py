@@ -49,3 +49,12 @@ def test_evidence_gates_keep_clear_local_matches_above_ambiguous_jobs():
                  skills + "Completed bachelor's degree required.").match_score < 70
     assert score("Junior Software Engineer", "Remote - Türkiye",
                  skills + "At least 5 years of experience required.").match_score <= 20
+
+    assert score("Junior Software Engineer with Accounting Experience", "Türkiye, Remote",
+                 skills + "Prior experience as an accountant or financial analyst.").match_score < 70
+    assert score("Software Engineer II", "Türkiye, Remote",
+                 skills + "3–7 years of experience.").match_score < 70
+    assert score("Software Engineer II", "Türkiye, Remote",
+                 skills + "0–2 years of experience.").match_score >= 70
+    assert score("Junior Software Engineer", "Türkiye, Remote",
+                 skills + "Works on accounting software; accounting is a plus.").match_score >= 70
