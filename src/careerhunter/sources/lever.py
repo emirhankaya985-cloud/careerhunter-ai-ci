@@ -23,11 +23,13 @@ class LeverSource(JobSource):
         sections = [item.get("description") or item.get("descriptionPlain")]
         raw_lists = item.get("lists")
         if isinstance(raw_lists, list):
-            for block in raw_lists:
+            for block in raw_lists[:12]:
                 if isinstance(block, dict):
                     sections.extend((block.get("text"), block.get("content")))
         sections.append(item.get("additional") or item.get("additionalPlain"))
-        description = clean_html(" ".join(text for text in sections if isinstance(text, str)))
+        description = " ".join(
+            clean_html(text[:8000]) for text in sections if isinstance(text, str)
+        )[:24000].strip()
         workplace = {"on-site": "onsite", "remote": "remote", "hybrid": "hybrid"}.get(
             str(item.get("workplaceType", "")).casefold()
         )
