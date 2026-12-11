@@ -8,6 +8,7 @@ def test_evidence_gates_keep_clear_local_matches_above_ambiguous_jobs():
          "target_roles": ["Software Engineer", "QA Automation", "Electrical Engineer"],
          "target_countries": ["Türkiye"]},
         {"junior": ["junior", "graduate", "internship"], "senior": ["senior"]},
+        prioritize_turkiye=True,
     )
 
     def score(title, location, description, remote_type="unknown"):
