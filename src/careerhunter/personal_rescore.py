@@ -12,7 +12,7 @@ from .personal_profile import load_match_profile
 
 def rescore_existing(url: str, *, batch_size: int = 100) -> int:
     profile = load_match_profile()
-    matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"))
+    matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"), prioritize_turkiye=True)
     repo = DatabaseRepository(url)
     try:
         existing = repo.list_jobs(active_only=False, limit=200000)
