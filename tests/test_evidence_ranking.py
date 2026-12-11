@@ -28,6 +28,16 @@ def test_evidence_gates_keep_clear_local_matches_above_ambiguous_jobs():
     assert score("Junior Software Engineer", "Remote", skills).match_score < 70
     assert score("Junior Software Engineer", "Remote - US", skills).eligibility_status == "ineligible"
     assert score("Junior Software Engineer", "Remote - EMEA", skills).match_score < 70
+    assert score("Junior Software Engineer", "US Remote", skills).eligibility_status == "ineligible"
+    canonical = score("Graduate Software Engineer", "Home based - Worldwide",
+                      "This is a globally remote role. " + skills)
+    assert canonical.match_score >= 70
+    assert canonical.remote_type == "remote"
+    m = score("New Grad - Engineering", "İstanbul, Turkey",
+              "Software development. Final-year students welcome. Python and SQL.", "hybrid")
+    assert m.match_score >= 70
+    assert score("New Grad - Engineering", "İstanbul, Turkey",
+                 "Mechanical CAD design only.", "hybrid").match_score < 70
     assert score("Junior Software Engineer", "Remote - Türkiye", "").match_score >= 70
     assert score("Junior Software Engineer", "Remote - Türkiye",
                  skills + "US only").match_score <= 35
