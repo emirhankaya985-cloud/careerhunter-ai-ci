@@ -1,0 +1,40 @@
+name: One-time CareerHunter ranking proof
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/ranking-proof-20261211.yml]
+permissions:
+  contents: read
+concurrency:
+  group: careerhunter-production-collector
+  cancel-in-progress: false
+jobs:
+  scan-only:
+    if: >-
+      github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
+      github.event.head_commit.message == 'Verify CareerHunter ranking once [proof-a76d2b1]' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Refuse expired proof requests
+        shell: bash
+        run: test "$(date -u +%s)" -lt 1797027480
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install collector
+        run: pip install -e .
+      - name: Scan ATS and refresh existing rankings without messages or applications
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CAREERHUNTER_PROFILE_JSON: ${{ secrets.CAREERHUNTER_PROFILE_JSON }}
+        shell: bash
+        run: |
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "Production PostgreSQL required" >&2; exit 1 ;;
+          esac
+          python -m careerhunter run --slot jobs
