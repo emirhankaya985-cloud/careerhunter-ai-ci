@@ -56,9 +56,9 @@ class Orchestrator:
                                  if c["name"] not in known]
         profile = load_match_profile()
         profile = dict(profile)
-        focus = set(country_batch(stats.started_at))
-        profile["target_countries"] = [COUNTRIES[code][0]
-                                       for code in country_batch(stats.started_at)]
+        batch = tuple(dict.fromkeys(("TR", *country_batch(stats.started_at))))
+        focus = set(batch)
+        profile["target_countries"] = [COUNTRIES[code][0] for code in batch]
         matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"))
         jobs = []
         errors = []
