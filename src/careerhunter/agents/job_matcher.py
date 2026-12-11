@@ -56,9 +56,10 @@ def _contains(text: str, term: str) -> bool:
 class RuleBasedMatcher:
     """Weighted personal fit scoring with explicit eligibility uncertainty."""
 
-    def __init__(self, profile: dict, keywords: dict):
+    def __init__(self, profile: dict, keywords: dict, *, prioritize_turkiye: bool = False):
         self.profile = profile
         self.keywords = keywords
+        self.prioritize_turkiye = prioritize_turkiye
 
     def score(self, job: Job) -> Job:
         # Turkish capital dotted İ casefolds to i + combining dot. Normalize
@@ -85,7 +86,8 @@ class RuleBasedMatcher:
         ):
             job.remote_type = "remote"
         junior_terms = self.keywords.get("junior", []) + [
-            "new graduate", "early career", "yeni mezun", "başlangıç seviyesi"]
+            "intern", "apprentice", "trainee", "new grad", "new graduate",
+            "early career", "yeni mezun", "başlangıç seviyesi"]
         is_internship = any(_contains(title, term) for term in (
             "intern", "internship", "staj", "stajyer", "apprenticeship", "apprentice"
         ))
@@ -107,7 +109,7 @@ class RuleBasedMatcher:
         explicit_min_years = [
             int(v) for v in re.findall(
                 r"(?:minimum(?: of)?|at least|requires?)\s+(\d{1,2})\+?\s+years?\b"
-                r"(?=[^.!?;\n]{0,80}\bexperience\b)", requirement_text
+                r"(?=[^.!?;\n]{0,80}\bexperience\b|[,.;]|$)", requirement_text
             )
         ]
         requires_senior_experience = bool(
@@ -120,7 +122,7 @@ class RuleBasedMatcher:
         if is_senior or requires_senior_experience:
             job.experience_level = "senior"
             experience_points = 2
-        elif junior_evidence:
+        elif is_junior or (self.prioritize_turkiye and junior_evidence):
             job.experience_level = "junior"
             experience_points = 25
         else:
@@ -148,7 +150,7 @@ class RuleBasedMatcher:
             ):
                 matched_family = True
                 break
-        if not matched_family and is_junior and _contains(title, "engineering"):
+        if self.prioritize_turkiye and not matched_family and is_junior and _contains(title, "engineering"):
             matched_family = any(_contains(requirement_text, signal) for signal in (
                 "software development", "software engineering", "write software",
                 "develop software", "backend systems", "test automation",
@@ -194,14 +196,16 @@ class RuleBasedMatcher:
             r"(?:\s+only)?[\s)]*$|^(?:united states|usa|us|united kingdom|uk|european union|eu)"
             r"[\s,()/-]+remote\b", location
         ))
-        if (abroad_only or regional_remote) and remote:
+        if (abroad_only or (self.prioritize_turkiye and regional_remote)) and remote:
             job.turkey_eligibility = "ineligible"
             job.eligibility_status = "ineligible"
             remote_points = 5
-        elif explicit_turkey or domestic or global_scope:
+        elif explicit_turkey or domestic or (self.prioritize_turkiye and global_scope):
             job.turkey_eligibility = "verified"
             job.eligibility_status = "eligible"
-            remote_points = 20 if remote and not hybrid else 10 if local_city else 0
+            remote_points = 10
+            if self.prioritize_turkiye:
+                remote_points = 20 if remote and not hybrid else 10 if local_city else 0
         else:
             job.turkey_eligibility = "unknown"
             job.eligibility_status = "needs_review"
@@ -222,7 +226,10 @@ class RuleBasedMatcher:
         fee = any(_contains(requirement_text, phrase) for phrase in (
             "application fee of", "fee is required to apply", "başvuru ücreti zorunludur",
         ))
-        if is_internship:
+        if not self.prioritize_turkiye:
+            if is_senior or requires_senior_experience:
+                total = min(total, 20)
+        elif is_internship:
             total, gate_reason = min(total, 15), "Staj: arama kapsamı dışında"
         elif fee:
             total, gate_reason = min(total, 15), "İlanda ücretli başvuru işareti var"
@@ -244,7 +251,7 @@ class RuleBasedMatcher:
             "Deneyim seviyesi: " + job.experience_level,
             "Türkiye'den çalışma: " + job.turkey_eligibility,
         ]
-        if global_scope and job.eligibility_status == "eligible" and not (explicit_turkey or domestic):
+        if self.prioritize_turkiye and global_scope and job.eligibility_status == "eligible" and not (explicit_turkey or domestic):
             job.score_reasons.append("İlanda dünya geneli uzaktan çalışma açıkça belirtiliyor")
         if gate_reason:
             job.score_reasons.append(gate_reason)
