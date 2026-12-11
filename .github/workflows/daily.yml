@@ -3,6 +3,10 @@ name: Hourly Career Intelligence
 # GitHub Actions owns the schedule and runs the collector directly.
 # The website is an optional viewer; collection does not call Render.
 on:
+  # Validate collector workflow edits immediately, without sending notifications.
+  push:
+    branches: [main]
+    paths: [.github/workflows/daily.yml]
   workflow_dispatch:
   schedule:
     # Avoid GitHub's top-of-hour queue load; preserve one scan per hour.
@@ -44,15 +48,9 @@ jobs:
       - name: Scan ATS boards and save results directly to production PostgreSQL
         id: scan
         run: python -m careerhunter run --slot jobs
-      - name: Email owner new strong job matches
-        env:
-          CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
-          GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
-          GMAIL_SEND_CLIENT_SECRET: ${{ secrets.GMAIL_SEND_CLIENT_SECRET }}
-          GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
-        run: python -m careerhunter.owner_email_digest
+      # No Gmail in this collector. Delivery requires approval of each draft.
       - name: Notify owner of new strong matches on Telegram
-        if: ${{ always() && steps.scan.outcome == 'success' }}
+        if: ${{ github.event_name == 'schedule' && steps.scan.outcome == 'success' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
