@@ -45,3 +45,23 @@ companies:
     team_url: https://jobs.lever.co/peakgames
     countries: [TR]
 
+  # Use the individual role location and requirements, not the board, to verify eligibility.
+  - name: Midas
+    lever: getmidas
+    team_url: https://jobs.lever.co/getmidas
+    countries: [TR]
+  - name: Sezzle
+    greenhouse: sezzle
+    team_url: https://job-boards.greenhouse.io/sezzle
+    countries: [TR]
+  - name: Canonical
+    greenhouse: canonical
+    team_url: https://job-boards.greenhouse.io/canonical
+  - name: Trendyol
+    lever: trendyol
+    team_url: https://jobs.lever.co/trendyol
+    countries: [TR]
+  - name: fal.ai
+    ashby: fal-ai
+    team_url: https://jobs.ashbyhq.com/fal-ai
+    countries: [TR]
