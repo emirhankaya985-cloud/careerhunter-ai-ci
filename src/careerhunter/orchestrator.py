@@ -59,7 +59,7 @@ class Orchestrator:
         batch = tuple(dict.fromkeys(("TR", *country_batch(stats.started_at))))
         focus = set(batch)
         profile["target_countries"] = [COUNTRIES[code][0] for code in batch]
-        matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"))
+        matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"), prioritize_turkiye=True)
         jobs = []
         errors = []
         attempted = successful = 0
