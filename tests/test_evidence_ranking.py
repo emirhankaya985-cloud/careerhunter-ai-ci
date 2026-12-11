@@ -26,6 +26,9 @@ def test_evidence_gates_keep_clear_local_matches_above_ambiguous_jobs():
     assert 70 <= local.match_score < tr.match_score
     assert score("Junior Software Engineer", "Mountain View", skills).match_score < 70
     assert score("Junior Software Engineer", "Remote", skills).match_score < 70
+    assert score("Junior Software Engineer", "Remote - US", skills).eligibility_status == "ineligible"
+    assert score("Junior Software Engineer", "Remote - EMEA", skills).match_score < 70
+    assert score("Junior Software Engineer", "Remote - Türkiye", "").match_score >= 70
     assert score("Junior Software Engineer", "Remote - Türkiye",
                  skills + "US only").match_score <= 35
     assert score("Software Engineer Intern", "Remote - Türkiye", skills).match_score <= 15
