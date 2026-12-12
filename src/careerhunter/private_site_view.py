@@ -189,6 +189,9 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% if inbox.limited %}<p>Sonuç sınırlandı; diğer iletileri Gmail üzerinden inceleyin.</p>{% endif %}
 {% for item in inbox.items %}<section class="panel"><strong>{{ item.subject }}</strong><p>{{ item.sender }} · {{ item.date }}</p>
 <p>{{ {'application':'Başvuru alındı','interview':'Mülakat','assessment':'Teknik değerlendirme','rejection':'Olumsuz dönüş','followup':'Takip','needs_review':'İnceleme gerekli'}[item.category] }}</p>
+{% if item.application_match and item.application_match.status == 'matched' %}<p>Olası eşleşme: {{ item.application_match.company }} — {{ item.application_match.title }} · CRM durumu: {{ item.application_match.current_status }} · öneri: {{ item.application_match.suggested_status }}. Eşleşmeyi ve durumu kendin incele; sistem CRM kaydını değiştirmez.</p>
+{% elif item.application_match and item.application_match.status == 'ambiguous' %}<p>Birden fazla olası başvuru bulundu. Eşleşmeyi ve durumu kendin incele; sistem CRM kaydını değiştirmez.</p>
+{% elif item.application_match and item.application_match.status == 'unmatched' %}<p>Başvuru kuyruğuyla güvenilir eşleşme bulunamadı. İletiyi kendin incele.</p>{% endif %}
 <a class="link" href="{{ item.gmail_url|safe_href }}" target="_blank" rel="noopener noreferrer">Gmail'de aç ↗</a></section>
 {% else %}<p>Bu aramada ilgili ileti bulunamadı.</p>{% endfor %}
 {% else %}<p>Gmail bağlantısı hazır değil: {{ inbox.status }}</p>{% endif %}
