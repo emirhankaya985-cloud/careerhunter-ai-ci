@@ -263,7 +263,9 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
     inbox = {}
     if view == "inbox":
         from .gmail_inbox import review_inbox
-        inbox = review_inbox()
+        # Matching is only a suggestion. Gmail remains read-only and this view
+        # never updates an application record.
+        inbox = review_inbox(repo.list_opportunities(limit=10000))
     assistant = []
     application_counts = {}
     backlog = []
