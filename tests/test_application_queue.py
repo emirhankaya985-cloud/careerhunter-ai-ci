@@ -1,0 +1,39 @@
+from datetime import datetime, timedelta, timezone
+
+from careerhunter.application_queue import enqueue, queue_rows
+from careerhunter.database import SQLiteRepository
+from careerhunter.models import Job
+
+NOW = datetime(2026, 12, 12, tzinfo=timezone.utc)
+
+
+def job(i, **kwargs):
+    values = dict(job_id=str(i), source="lever", company="Example", title=f"Python Engineer {i}",
+                  location="Turkey", remote_type="remote", turkey_eligibility="verified",
+                  eligibility_status="eligible", verification_status="ATS_LISTED",
+                  verification_observed_at=NOW, match_score=70,
+                  job_url=f"https://jobs.lever.co/example/{i}",
+                  source_url="https://api.lever.co/v0/postings/example")
+    values.update(kwargs)
+    return Job(**values)
+
+
+def test_persistent_queue_no_cv_no_cap(tmp_path):
+    repo = SQLiteRepository(tmp_path / "queue.db")
+    jobs = [job(i) for i in range(15)] + [job(20, match_score=69), job(21, title="Intern")]
+    assert enqueue(repo, jobs, NOW) == 15
+    assert enqueue(repo, jobs, NOW) == 0
+    old = repo.get_opportunity("lever:1")
+    old.status = "applied"
+    repo.upsert_opportunity(old)
+    assert enqueue(repo, jobs, NOW) == 0
+    assert repo.get_opportunity("lever:1").status == "applied"
+    assert len(queue_rows(repo, jobs, jobs, NOW)) == 14
+    assert all(not row["ready"] for row in queue_rows(repo, jobs, jobs, NOW + timedelta(days=3)))
+
+
+def test_same_url_not_enqueued_again(tmp_path):
+    repo = SQLiteRepository(tmp_path / "queue.db")
+    original = job(1)
+    other = job(2, job_url=original.job_url)
+    assert enqueue(repo, [original, other], NOW) == 1
