@@ -9,12 +9,15 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 REPOSITORY = "emirhankaya985-cloud/careerhunter-ai-ci"
 WORKFLOW = "daily.yml"
+PROOF_WORKFLOW = "ranking-proof-20261211.yml"
+BACKSTOP_AGE = timedelta(minutes=90)
+ACTIVE = {"queued", "in_progress", "requested", "waiting", "pending"}
 API_ROOT = "https://api.github.com/repos/" + REPOSITORY
 USER_AGENT = "CareerHunter-Recovery-Guard/1.0"
 
@@ -38,8 +41,7 @@ def decision(runs: list[dict], now: datetime) -> str:
     for run in runs:
         if not isinstance(run, dict) or run.get("head_branch") != "main":
             continue
-        if run.get("status") in {"queued", "in_progress", "requested",
-                                 "waiting", "pending"}:
+        if run.get("status") in ACTIVE:
             active.append(run)
         started = _created_at(run.get("created_at"))
         if started is not None and window_start <= started <= now:
@@ -81,22 +83,63 @@ def _request(url: str, token: str, body: bytes | None = None) -> dict | None:
         return parsed
 
 
+def _history(workflow: str, token: str, fetch) -> list[dict]:
+    result = fetch(f"{API_ROOT}/actions/workflows/{workflow}/runs?branch=main&per_page=50", token)
+    if not isinstance(result, dict) or not isinstance(result.get("workflow_runs"), list):
+        raise RuntimeError("GitHub did not return the expected workflow list")
+    return [run for run in result["workflow_runs"] if isinstance(run, dict)
+            and run.get("head_branch") == "main"]
+
+
+def _within_backstop_window(item: dict, now: datetime, key: str) -> bool:
+    stamp = _created_at(item.get(key))
+    return stamp is not None and now - BACKSTOP_AGE <= stamp <= now
+
+
+def backstop_decision(regular: list[dict], proof: list[dict], now: datetime,
+                      token: str, fetch) -> str:
+    """Use the existing daily health tick only when all scan paths are stale."""
+    if any(item.get("status") in ACTIVE for item in (*regular, *proof)):
+        return "running"
+    if any(item.get("conclusion") == "success"
+           and _within_backstop_window(item, now, "updated_at") for item in regular):
+        return "healthy"
+    if any(item.get("event") == "workflow_dispatch"
+           and _within_backstop_window(item, now, "created_at") for item in regular):
+        return "already_retried"
+    for item in proof:
+        if item.get("conclusion") != "success" or not _within_backstop_window(
+                item, now, "updated_at"):
+            continue
+        run_id = item.get("id")
+        if type(run_id) is not int or run_id <= 0:
+            raise RuntimeError("GitHub returned an invalid recovery run ID")
+        result = fetch(f"{API_ROOT}/actions/runs/{run_id}/jobs", token)
+        if not isinstance(result, dict) or not isinstance(result.get("jobs"), list):
+            raise RuntimeError("GitHub did not return recovery proof steps")
+        if any(step.get("conclusion") == "success"
+               for job in result["jobs"] if job.get("name") == "scan-only"
+               for step in job.get("steps", [])
+               if step.get("name") == "Refresh ATS records without outreach"):
+            return "healthy"
+    return "dispatch"
+
+
 def run(*, token: str, repo: str, ref: str, event: str,
-        now: datetime | None = None, fetch=_request) -> str:
+        now: datetime | None = None, fetch=_request, backstop: bool = False) -> str:
     # Production guard cannot be repurposed by fork PRs or arbitrary branches.
     if repo != REPOSITORY or ref != "refs/heads/main":
         raise RuntimeError("Recovery limited to the exact production main branch")
     if event not in {"schedule", "workflow_dispatch"}:
         raise RuntimeError("Recovery requires a scheduled or owner-triggered run")
+    if backstop and event != "schedule":
+        raise RuntimeError("The E2E backstop requires its scheduled event")
     if not token:
         raise RuntimeError("GitHub Actions recovery token is missing")
     now = now or datetime.now(timezone.utc)
-    history_url = (API_ROOT + "/actions/workflows/" + WORKFLOW
-                   + "/runs?branch=main&per_page=50")
-    result = fetch(history_url, token)
-    if not isinstance(result, dict) or not isinstance(result.get("workflow_runs"), list):
-        raise RuntimeError("GitHub did not return the expected workflow list")
-    choice = decision(result["workflow_runs"], now)
+    regular = _history(WORKFLOW, token, fetch)
+    choice = (backstop_decision(regular, _history(PROOF_WORKFLOW, token, fetch), now, token, fetch)
+              if backstop else decision(regular, now))
     if choice != "dispatch":
         return choice
 
@@ -112,7 +155,8 @@ def main() -> int:
         result = run(token=os.getenv("GH_TOKEN", ""),
                      repo=os.getenv("GITHUB_REPOSITORY", ""),
                      ref=os.getenv("GITHUB_REF", ""),
-                     event=os.getenv("GITHUB_EVENT_NAME", ""))
+                     event=os.getenv("GITHUB_EVENT_NAME", ""),
+                     backstop=os.getenv("CAREERHUNTER_E2E_BACKSTOP") == "true")
     except (RuntimeError, HTTPError, URLError, TimeoutError, ValueError, OSError):
         # Avoid showing token-bearing HTTP exception URLs in runner logs.
         print("FAIL: CareerHunter daily recovery guard could not verify/dispatch")
