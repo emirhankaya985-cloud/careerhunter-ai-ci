@@ -90,6 +90,9 @@ h2{font-size:20px;letter-spacing:-.4px;margin:0}p.sub{color:#93a8c3;margin:0 0 3
 .dot{color:#7fe5bd}.hint{color:#9badc7;background:#192a3e;padding:15px;border-radius:10px;line-height:1.7}
 table{width:100%;border-collapse:collapse}th{text-align:left;color:#8da0bb;font-size:12px;letter-spacing:.4px}th,td{padding:14px 12px;border-bottom:1px solid #29384c;vertical-align:top}tr:hover td{background:#16273a}
 .link{color:#85e5c4;font-weight:700}.tag{font-size:11px;border-radius:6px;padding:4px 8px;border:1px solid #3c536b;color:#bccee7}
+form.status-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.status-form select{background:#0b1525;color:#eaf1fb;border:1px solid #41536b;border-radius:8px;padding:10px}
+.status-form label{color:#a8bbd3;font-size:13px}.status-form .confirm{display:flex;gap:6px;align-items:center}
 form.search{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}input.searchinput{background:#111d2f;border:1px solid #41536b;border-radius:9px;padding:12px 14px;color:#eaf1fb;min-width:220px;flex:1;font:inherit}
 .action{border:0;background:#74e3bb;color:#0b2e22;border-radius:9px;padding:12px 17px;font:inherit;font-weight:800;cursor:pointer}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0}
@@ -196,16 +199,41 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% elif view=='assistant' %}
 <section class="panel"><h2>Manuel başvuru kuyruğu · {{ backlog_total }} bekleyen</h2>
 <p class="muted">70+ uygun ilanlar otomatik birikir. CV yükleme veya otomatik gönderim gerekmez. Başvuruları resmi sayfada kendin tamamla. Eski kayıtlar korunur; güncelliği doğrulanmayan ilanlar yeniden kontrol gerektirir.</p>
+{% if request_updated|default(false) %}<p class="hint" role="status">Başvuru durumu güncellendi.</p>{% endif %}
 {% for row in backlog %}<section class="panel"><strong>{{ row.item.company }} — {{ row.item.title }}</strong>
 <p>{{ row.item.fit_score }}/100 · {{ "Başvuruya hazır" if row.ready else "Yeniden doğrulama gerekli" }}</p>
-{% if row.ready %}<a class="link" href="{{ row.item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">Başvuruyu kendin yap ↗</a>{% endif %}
+{% if row.item.job_url %}<a class="link" href="{{ row.item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlanı aç ↗</a>{% endif %}
+<form class="status-form" method="post" action="/applications/{{ row.item.opportunity_id|urlencode }}/status">
+<input type="hidden" name="csrf" value="{{ (csrf_tokens|default({})).get(row.item.opportunity_id, '') }}">
+<label for="status-{{ loop.index }}">Başvuru durumu</label>
+<select id="status-{{ loop.index }}" name="status" required>
+{% for value, label in [('discovered','Bekliyor'),('reviewed','İncelendi'),('applied','Başvuruldu'),('interview','Mülakat'),('offer','Teklif'),('rejected','Reddedildi'),('closed','Kapandı')] %}
+{% if value != 'discovered' %}<option value="{{ value }}" {% if row.item.status == value %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
+</select><label class="confirm"><input type="checkbox" name="confirmed" value="yes" required> Bu durumu ben doğruladım</label>
+<button class="action" type="submit">Durumu kaydet</button></form>
 </section>{% else %}<p>Bu sayfada bekleyen kayıt yok.</p>{% endfor %}
+{% if tracked %}<h2>Başvuru takibi</h2>
+{% for item in tracked %}<section class="panel"><strong>{{ item.company }} — {{ item.title }}</strong>
+<p>{{ item.fit_score }}/100 · Mevcut durum: {{ item.status }}</p>
+{% if item.job_url %}<a class="link" href="{{ item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlanı aç ↗</a>{% endif %}
+<form class="status-form" method="post" action="/applications/{{ item.opportunity_id|urlencode }}/status">
+<input type="hidden" name="csrf" value="{{ (csrf_tokens|default({})).get(item.opportunity_id, '') }}">
+<label for="tracked-status-{{ loop.index }}">Başvuru durumu</label><select id="tracked-status-{{ loop.index }}" name="status" required>
+{% for value, label in [('applied','Başvuruldu'),('interview','Mülakat'),('offer','Teklif'),('rejected','Reddedildi'),('closed','Kapandı')] %}
+<option value="{{ value }}" {% if item.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<label class="confirm"><input type="checkbox" name="confirmed" value="yes" required> Bu durumu ben doğruladım</label>
+<button class="action" type="submit">Durumu kaydet</button></form></section>{% endfor %}
+{% endif %}
 {% if page > 1 %}<a class="pagebtn" href="/?view=assistant&amp;page={{ page-1 }}">Önceki</a>{% endif %}
 {% if backlog_total > page * 40 %}<a class="pagebtn" href="/?view=assistant&amp;page={{ page+1 }}">Sonraki</a>{% endif %}
 </section>
 <section class="panel"><h2>Öncelikli inceleme · En uygun 10 ilan</h2>
 <p class="muted">70+ profil puanı, Türkiye'den doğrulanmış uzaktan çalışma ve son 48 saat ATS kanıtı. En fazla 6000 güncel ve 6000 geçmiş kayıt incelenir. Risk sinyalleri sahte ilan kanıtı değildir. Başvurular ve mesajlar gönderilmez.</p>
 <p>CRM durumları: {% for key, value in application_counts.items() %}{{ key }}: {{ value }} · {% endfor %}</p>
+<p>Başvuru dönüşüm özeti: {{ (application_analytics|default({})).get('tracked_applications', 0) }} başvurudan
+{{ (application_analytics|default({})).get('interview_rate', 0) }}% mülakat oranı ·
+{{ (application_analytics|default({})).get('offer_rate', 0) }}% teklif oranı.
+Oranlar yalnızca senin işaretlediğin durumlara dayanır.</p>
 {% for item in assistant %}<section class="panel"><h3>{{ item.job.company }} — {{ item.job.title }}</h3>
 <p>Profil: {{ item.job.match_score }}/100 · Risk: {{ item.risk }}/100 · Öncelik: {{ item.priority }}</p>
 {% for reason in item.reasons %}<p class="small muted">{{ reason }}</p>{% endfor %}

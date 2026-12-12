@@ -294,3 +294,63 @@ def test_dashboard_lists_only_verified_application_addresses_without_mail_contro
     for forbidden in ("Gmail e-posta durumu", "Bu e-postayı gönder",
                       "Hazır mesajı görüntüle", "/internal/owner/mail/"):
         assert forbidden not in html
+
+
+def test_owner_can_update_application_status_with_signed_confirmation(private_client, monkeypatch):
+    from careerhunter import private_site as site
+    from careerhunter.models import Opportunity
+    import re
+
+    client, repo = private_client
+    opportunity = Opportunity(
+        opportunity_id="lever:manual-1", title="Python Engineer", company="Example",
+        job_id="manual-1", job_url="https://jobs.example.test/manual-1", status="discovered",
+        fit_score=88,
+    )
+    repo.upsert_opportunity(opportunity)
+    monkeypatch.setattr(site, "_crm_write_database_url",
+                        lambda: f"sqlite:///{repo.path}")
+
+    assert client.post("/login", data={"password": "local-testing-secret-password-123"},
+                       follow_redirects=False).status_code == 303
+    page = client.get("/?view=assistant")
+    assert page.status_code == 200
+    assert "/applications/lever%3Amanual-1/status" in page.text
+    token = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+
+    bad_csrf = client.post("/applications/lever%3Amanual-1/status", data={
+        "status": "applied", "confirmed": "yes", "csrf": "invalid",
+    }, follow_redirects=False)
+    assert bad_csrf.status_code == 403
+    assert repo.get_opportunity("lever:manual-1").status == "discovered"
+
+    response = client.post("/applications/lever%3Amanual-1/status", data={
+        "status": "applied", "confirmed": "yes", "csrf": token,
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    updated = repo.get_opportunity("lever:manual-1")
+    assert updated.status == "applied"
+    assert updated.applied_at is not None
+    assert updated.updated_at is not None
+
+
+def test_application_status_requires_owner_confirmation(private_client, monkeypatch):
+    from careerhunter import private_site as site
+    from careerhunter.models import Opportunity
+    import re
+
+    client, repo = private_client
+    repo.upsert_opportunity(Opportunity(
+        opportunity_id="lever:manual-2", title="Python Engineer", company="Example",
+        job_id="manual-2", job_url="https://jobs.example.test/manual-2", status="discovered",
+    ))
+    monkeypatch.setattr(site, "_crm_write_database_url",
+                        lambda: f"sqlite:///{repo.path}")
+    client.post("/login", data={"password": "local-testing-secret-password-123"})
+    page = client.get("/?view=assistant")
+    token = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+    response = client.post("/applications/lever%3Amanual-2/status", data={
+        "status": "applied", "csrf": token,
+    }, follow_redirects=False)
+    assert response.status_code == 400
+    assert repo.get_opportunity("lever:manual-2").status == "discovered"

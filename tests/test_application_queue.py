@@ -37,3 +37,18 @@ def test_same_url_not_enqueued_again(tmp_path):
     original = job(1)
     other = job(2, job_url=original.job_url)
     assert enqueue(repo, [original, other], NOW) == 1
+
+
+def test_application_conversion_rates_use_owner_recorded_statuses():
+    from careerhunter.application_assistant import application_stats
+    from careerhunter.models import Opportunity
+
+    records = [
+        Opportunity(opportunity_id=f"x:{status}", title="Engineer", company="Example",
+                    status=status)
+        for status in ("applied", "applied", "interview", "offer", "rejected", "discovered")
+    ]
+    result = application_stats(records, include_rates=True)
+    assert result["tracked_applications"] == 5
+    assert result["interview_rate"] == 40.0
+    assert result["offer_rate"] == 20.0
