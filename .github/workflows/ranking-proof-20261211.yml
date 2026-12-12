@@ -13,14 +13,14 @@ jobs:
   scan-only:
     if: >-
       github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
-      github.event.before == '6920f119923bbfb2bb537af069906ba10bd85c5f' &&
-      github.event.head_commit.message == 'Recover stale CareerHunter scan once [06h37-a908f2]' &&
+      github.event.before == '86f3aa14b36cbcea4e792b14fec0e6587795e4b9' &&
+      github.event.head_commit.message == 'Recover stale CareerHunter scan once [10h00-f7ae84]' &&
       github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - name: Refuse expired recovery
-        run: test "$(date -u +%s)" -lt 1797046980
+        run: test "$(date -u +%s)" -lt 1797059160
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -45,6 +45,11 @@ jobs:
           })
           with urlopen(request, timeout=15) as reply:
               runs = json.load(reply)["workflow_runs"]
+          guard_request = Request(
+              api.replace("/daily.yml/", "/daily-recovery.yml/"), headers=request.headers
+          )
+          with urlopen(guard_request, timeout=15) as reply:
+              guards = json.load(reply)["workflow_runs"]
           now = datetime.now(timezone.utc)
           active = {"queued", "in_progress", "waiting", "requested", "pending"}
           redundant = any(
@@ -53,7 +58,7 @@ jobs:
                   and datetime.fromisoformat(item["updated_at"].replace("Z", "+00:00")) >= now - timedelta(minutes=45)
               )
               for item in runs
-          )
+          ) or any(item["status"] in active for item in guards)
           print("SKIP: recent or active collector" if redundant else "GO: collector has no recent or active run")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print("scan=" + ("false" if redundant else "true"), file=output)
@@ -67,7 +72,7 @@ jobs:
           CAREERHUNTER_PROFILE_JSON: ${{ secrets.CAREERHUNTER_PROFILE_JSON }}
         shell: bash
         run: |
-          test "$(date -u +%s)" -lt 1797046980
+          test "$(date -u +%s)" -lt 1797059160
           case "$DATABASE_URL" in
             postgres://*|postgresql://*|postgresql+psycopg://*) ;;
             *) echo "Production PostgreSQL required" >&2; exit 1 ;;
