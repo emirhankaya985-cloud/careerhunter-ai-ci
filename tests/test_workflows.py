@@ -93,10 +93,11 @@ def test_private_dashboard_has_no_mail_cv_application_or_followup_routes():
     from careerhunter.private_site import app
 
     paths = {getattr(route, "path", "") for route in app.routes}
-    forbidden = ("/applications", "/internal/owner/mail", "/internal/owner/cv",
+    forbidden = ("/applications/new", "/internal/owner/mail", "/internal/owner/cv",
                  "/internal/cv-vault", "/internal/gmail", "/internal/followups",
                  "/internal/owner/job-review")
     assert not [path for path in paths for prefix in forbidden if path.startswith(prefix)]
+    assert "/applications/{opportunity_id}/status" in paths
 
 
 def test_no_linkedin_automation_module_exists():
