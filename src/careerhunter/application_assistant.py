@@ -117,7 +117,14 @@ def build_plan(active, history, opportunities, contacts, profile, now):
     return result
 
 
-def application_stats(opportunities):
+def application_stats(opportunities, include_rates=False):
+    """Status counts and transparent conversion rates from manually tracked outcomes."""
     counts = Counter(o.status for o in opportunities)
-    return {status: counts[status] for status in
-            ("applied", "interview", "offer", "rejected", "closed")}
+    result = {status: counts[status] for status in
+              ("discovered", "reviewed", "applied", "interview", "offer", "rejected", "closed")}
+    if include_rates:
+        applied = result["applied"] + result["interview"] + result["offer"] + result["rejected"]
+        result["tracked_applications"] = applied
+        result["interview_rate"] = round((result["interview"] + result["offer"]) / applied * 100, 1) if applied else 0.0
+        result["offer_rate"] = round(result["offer"] / applied * 100, 1) if applied else 0.0
+    return result
