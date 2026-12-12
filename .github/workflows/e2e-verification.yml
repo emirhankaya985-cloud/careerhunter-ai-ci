@@ -70,12 +70,13 @@ jobs:
           cat reports/live-proof/fixture-e2e.log >> "$GITHUB_STEP_SUMMARY" || true
           cat reports/live-proof/verification.json >> "$GITHUB_STEP_SUMMARY" || true
 
-  scheduled-scan-backstop:
+  stale-scan-backstop:
     needs: verify
     if: >-
       github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'schedule'
+      (github.event_name == 'schedule' || github.event_name == 'push') &&
+      github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 4
     permissions:
