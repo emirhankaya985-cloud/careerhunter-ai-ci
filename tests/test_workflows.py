@@ -23,12 +23,13 @@ def test_hourly_collection_and_recovery_workflows_are_scan_only():
     assert "cancel-in-progress: false" in daily
 
 
-def test_mail_cv_and_followup_scheduled_workers_are_absent():
+def test_mail_and_cv_scheduled_workers_are_absent():
     workflows = ROOT / ".github/workflows"
     for name in ("telegram-mail-approvals.yml", "gmail-send-preflight.yml",
                  "gmail-review.yml", "gmail-owner-self-test.yml",
-                 "gmail-acceptance.yml", "cv-vault-preflight.yml", "followup-reminder.yml"):
+                 "gmail-acceptance.yml", "cv-vault-preflight.yml"):
         assert not (workflows / name).exists()
+    assert (workflows / "followup-reminder.yml").is_file()
     for name in ("telegram-report.yml", "telegram-pairing.yml", "telegram-smoke.yml",
                  "weekly-production-report.yml", "weekly.yml"):
         assert not (workflows / name).exists()
@@ -70,9 +71,19 @@ def test_only_owner_notification_workflows_are_enabled():
     assert "TELEGRAM_CHAT_ID" in daily
     telegram_smoke_path = workflows / "owner-telegram-smoke.yml"
     telegram_smoke = telegram_smoke_path.read_text(encoding="utf-8") if telegram_smoke_path.exists() else None
-    for content in (recovery, live_check, *[item for item in contents if item not in (daily, telegram_smoke)]):
+    followup_path = workflows / "followup-reminder.yml"
+    followup = followup_path.read_text(encoding="utf-8") if followup_path.exists() else None
+    for content in (recovery, live_check, *[
+        item for item in contents if item not in (daily, telegram_smoke, followup)
+    ]):
         assert "TELEGRAM_BOT_TOKEN" not in content
         assert "TELEGRAM_CHAT_ID" not in content
+    if followup is not None:
+        assert "TELEGRAM_BOT_TOKEN" in followup
+        assert "TELEGRAM_CHAT_ID" in followup
+        assert "python -m careerhunter.followup_reminder" in followup
+        assert "::notice::SKIP" in followup
+        assert "exit 0" in followup
     email_smoke = (workflows / "owner-email-smoke.yml").read_text(encoding="utf-8")
     oauth_check = (workflows / "gmail-oauth-fresh-check.yml").read_text(encoding="utf-8")
     assert "https://oauth2.googleapis.com/token" in oauth_check
@@ -83,7 +94,9 @@ def test_only_owner_notification_workflows_are_enabled():
         assert "workflow_dispatch:" in telegram_smoke
         assert "schedule:" not in telegram_smoke
         assert "python -m careerhunter.telegram_github --test" in telegram_smoke
-    for content in [item for item in contents if item not in (daily, email_smoke, oauth_check)]:
+    for content in [item for item in contents if item not in (
+        daily, email_smoke, oauth_check, followup
+    )]:
         assert "GMAIL_SEND" not in content
     for content in contents:
         assert "NTFY_TOPIC" not in content
