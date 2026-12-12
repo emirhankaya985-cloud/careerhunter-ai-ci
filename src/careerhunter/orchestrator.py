@@ -126,6 +126,10 @@ class Orchestrator:
         # Discover explicit ATS application addresses; never send outbound mail.
         outreach = run_auto_outreach(self.repo, jobs, dry_run=dry_run)
         print(f"Application contacts discovered: {outreach['discovered_contacts']}")
+        if not dry_run:
+            from .application_queue import enqueue
+            added = enqueue(self.repo, jobs)
+            print(f"Manual application backlog: {added} new records")
         # Focus affects the shortlist, never the full-board persistence/closure set.
         focused_jobs = [job for job in jobs
                         if location_countries(job.location) & focus

@@ -232,8 +232,11 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
         inbox = review_inbox()
     assistant = []
     application_counts = {}
+    backlog = []
+    backlog_total = 0
     if view == "assistant":
         from .application_assistant import HISTORY_LIMIT, application_stats, build_plan
+        from .application_queue import queue_rows
         from .personal_profile import load_match_profile
 
         profile = {}
@@ -247,15 +250,19 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
         opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
         assistant = build_plan(active, history, opportunities, people, profile, utc_now())
         application_counts = application_stats(opportunities)
+        pending = queue_rows(repo, history, active, utc_now())
+        backlog_total = len(pending)
+        backlog = pending[(page - 1) * 40:page * 40]
     return {
         "assistant": assistant, "application_counts": application_counts, "inbox": inbox,
+        "backlog": backlog, "backlog_total": backlog_total,
         "view": view,
         "heading": {"overview": "Kariyer kontrol merkezi", "jobs": "İş fırsatları",
                     "people": "Doğrulanmış başvuru e-postaları", "assistant": "Başvuru asistanı", "inbox": "Gelen başvuru yanıtları"}[view],
         "subtitle": {"overview": "İş fırsatlarını ve tarama durumunu tek yerden izle.",
                      "jobs": "Profiline göre sıralanan, kaynağı doğrulanmış iş ilanları.",
                      "people": "Resmi ilanda başvuru için açıkça belirtilen kurumsal e-posta adresleri.",
-                     "assistant": "Güncel en uygun 10 ilan, risk sinyalleri ve özel hazırlık.",
+                     "assistant": "Kalıcı manuel başvuru kuyruğu ve en uygun ilanlar.",
                      "inbox": "Salt okunur Gmail sınıflandırması."}[view],
         "metrics": {"total": summary["total"], "new": summary["new_24h"],
                     "people": len([p for p in people if p.category == "job_application_email"]),

@@ -191,14 +191,23 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% else %}<p>Gmail bağlantısı hazır değil: {{ inbox.status }}</p>{% endif %}
 </section>
 {% elif view=='assistant' %}
-<section class="panel"><h2>Başvuru hazırlığı · En fazla 10 ilan</h2>
+<section class="panel"><h2>Manuel başvuru kuyruğu · {{ backlog_total }} bekleyen</h2>
+<p class="muted">70+ uygun ilanlar otomatik birikir. CV yükleme veya otomatik gönderim gerekmez. Başvuruları resmi sayfada kendin tamamla. Eski kayıtlar korunur; güncelliği doğrulanmayan ilanlar yeniden kontrol gerektirir.</p>
+{% for row in backlog %}<section class="panel"><strong>{{ row.item.company }} — {{ row.item.title }}</strong>
+<p>{{ row.item.fit_score }}/100 · {{ "Başvuruya hazır" if row.ready else "Yeniden doğrulama gerekli" }}</p>
+{% if row.ready %}<a class="link" href="{{ row.item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">Başvuruyu kendin yap ↗</a>{% endif %}
+</section>{% else %}<p>Bu sayfada bekleyen kayıt yok.</p>{% endfor %}
+{% if page > 1 %}<a class="pagebtn" href="/?view=assistant&amp;page={{ page-1 }}">Önceki</a>{% endif %}
+{% if backlog_total > page * 40 %}<a class="pagebtn" href="/?view=assistant&amp;page={{ page+1 }}">Sonraki</a>{% endif %}
+</section>
+<section class="panel"><h2>Öncelikli inceleme · En uygun 10 ilan</h2>
 <p class="muted">70+ profil puanı, Türkiye'den doğrulanmış uzaktan çalışma ve son 48 saat ATS kanıtı. En fazla 6000 güncel ve 6000 geçmiş kayıt incelenir. Risk sinyalleri sahte ilan kanıtı değildir. Başvurular ve mesajlar gönderilmez.</p>
 <p>CRM durumları: {% for key, value in application_counts.items() %}{{ key }}: {{ value }} · {% endfor %}</p>
 {% for item in assistant %}<section class="panel"><h3>{{ item.job.company }} — {{ item.job.title }}</h3>
 <p>Profil: {{ item.job.match_score }}/100 · Risk: {{ item.risk }}/100 · Öncelik: {{ item.priority }}</p>
 {% for reason in item.reasons %}<p class="small muted">{{ reason }}</p>{% endfor %}
 <a class="link" href="{{ item.job.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">Resmi başvuru sayfası ↗</a>
-<details><summary>İlana özel CV taslağı</summary>{% if item.cv %}<pre style="white-space:pre-wrap">{{ item.cv }}</pre>{% else %}<p>Doğrulanmış özel profil bilgileri gerekli; örnek CV kullanılmadı.</p>{% endif %}</details>
+<details><summary>İlana özel CV taslağı</summary>{% if item.cv %}<pre style="white-space:pre-wrap">{{ item.cv }}</pre>{% else %}<p>CV taslağı isteğe bağlıdır; başvuru kuyruğunu etkilemez.</p>{% endif %}</details>
 <details><summary>Mülakat hazırlığı</summary><ul>{% for q in item.questions %}<li>{{ q }}</li>{% endfor %}</ul></details>
 <details><summary>Doğrulanmış şirket bağlantıları</summary>{% for c in item.contacts %}<p>{{ c.name }} — {{ c.role }} · <a href="{{ c.primary_source_url|safe_href }}" rel="noopener noreferrer" target="_blank">Kanıt</a></p>{% else %}<p>Doğrulanmış bağlantı bulunamadı.</p>{% endfor %}</details>
 </section>{% else %}<p>Şu anda tüm kriterleri karşılayan yeni bir aday ilan yok.</p>{% endfor %}

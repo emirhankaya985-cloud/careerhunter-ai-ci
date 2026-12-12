@@ -1,0 +1,26 @@
+name: Manual application backlog
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/manual-application-backlog.yml
+      - src/careerhunter/application_queue.py
+permissions:
+  contents: read
+concurrency:
+  group: careerhunter-production-collector
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: pip install -e .
+      - run: python -m careerhunter.application_queue
