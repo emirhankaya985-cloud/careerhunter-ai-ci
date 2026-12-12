@@ -25,7 +25,7 @@ from sqlalchemy.engine.url import make_url
 from sqlalchemy.exc import ArgumentError
 
 from .database import DatabaseRepository, contacts, jobs, runs
-from .models import Job
+from .models import Job, utc_now
 from .private_site_view import render_dashboard, render_login
 from .scheduled_scan import router as scan_router
 from .cloud_backup import router as cloud_backup_router
@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 SESSION_AGE = 12 * 60 * 60
 MAX_LOGIN_ATTEMPTS = 10
 LOGIN_WINDOW = 15 * 60
+APPLICATION_STATUSES = {"reviewed", "applied", "interview", "offer", "rejected", "closed"}
 failed_logins: dict[str, list[float]] = {}
 
 
@@ -93,6 +94,39 @@ def _settings() -> tuple[str, str, str, bool]:
     if not url.host or not url.database or not url.username:
         raise RuntimeError("Dashboard PostgreSQL URL is missing connection fields")
     return password, secret, database, secure
+
+
+def _crm_write_database_url() -> str:
+    """Use a separate, tightly scoped writer for owner-confirmed CRM changes."""
+    value = os.environ.get("CAREERHUNTER_CRM_DATABASE_URL", "").strip()
+    if not value:
+        raise RuntimeError("Owner CRM write connection is not configured")
+    try:
+        write_url = make_url(value)
+        read_url = make_url(_settings()[2])
+    except (ArgumentError, ValueError, TypeError) as exc:
+        raise RuntimeError("Invalid CRM write connection") from exc
+    # Never allow the dashboard to write to a different database or provider.
+    # The narrow role differs from the dashboard's SELECT-only role by design.
+    if (write_url.get_backend_name() != "postgresql"
+            or not (write_url.host or "").lower().endswith(".neon.tech")
+            or write_url.database != "careerhunter_live"
+            or write_url.database != read_url.database
+            or write_url.username == read_url.username):
+        raise RuntimeError("CRM writer must be a separate role on careerhunter_live")
+    if value.startswith("postgres://"):
+        value = "postgresql+psycopg://" + value[len("postgres://"):]
+    elif value.startswith("postgresql://"):
+        value = "postgresql+psycopg://" + value[len("postgresql://"):]
+    if not value.startswith("postgresql+psycopg://"):
+        raise RuntimeError("CRM writer must use PostgreSQL")
+    return value
+
+
+@lru_cache(maxsize=1)
+def _get_crm_write_engine() -> Engine:
+    return create_engine(_crm_write_database_url(), pool_pre_ping=True, pool_size=1,
+                         max_overflow=0)
 
 
 def _cookie_name(secure: bool) -> str:
@@ -234,6 +268,8 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
     application_counts = {}
     backlog = []
     backlog_total = 0
+    tracked = []
+    application_analytics = {}
     if view == "assistant":
         from .application_assistant import HISTORY_LIMIT, application_stats, build_plan
         from .application_queue import queue_rows
@@ -250,12 +286,16 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
         opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
         assistant = build_plan(active, history, opportunities, people, profile, utc_now())
         application_counts = application_stats(opportunities)
+        application_analytics = application_stats(opportunities, include_rates=True)
         pending = queue_rows(repo, history, active, utc_now())
         backlog_total = len(pending)
         backlog = pending[(page - 1) * 40:page * 40]
+        tracked = [item for item in opportunities
+                   if item.status in {"applied", "interview", "offer", "rejected"}]
     return {
-        "assistant": assistant, "application_counts": application_counts, "inbox": inbox,
-        "backlog": backlog, "backlog_total": backlog_total,
+        "assistant": assistant, "application_counts": application_counts,
+        "application_analytics": application_analytics, "inbox": inbox,
+        "backlog": backlog, "backlog_total": backlog_total, "tracked": tracked,
         "view": view,
         "heading": {"overview": "Kariyer kontrol merkezi", "jobs": "İş fırsatları",
                     "people": "Doğrulanmış başvuru e-postaları", "assistant": "Başvuru asistanı", "inbox": "Gelen başvuru yanıtları"}[view],
@@ -282,6 +322,9 @@ async def lifespan(app: FastAPI):
     if _get_engine.cache_info().currsize:
         _get_engine().dispose()
         _get_engine.cache_clear()
+    if _get_crm_write_engine.cache_info().currsize:
+        _get_crm_write_engine().dispose()
+        _get_crm_write_engine.cache_clear()
 
 
 app = FastAPI(title="CareerHunter Private Dashboard", docs_url=None,
@@ -393,6 +436,56 @@ def logout(request: Request):
     return response
 
 
+@app.post("/applications/{opportunity_id}/status")
+async def update_application_status(request: Request, opportunity_id: str):
+    """Record an owner-confirmed application outcome; never submits externally."""
+    if not _authenticated(request):
+        return RedirectResponse("/login", status_code=303)
+    if (len(opportunity_id) > 300 or ":" not in opportunity_id
+            or any(ord(ch) < 32 for ch in opportunity_id)):
+        return PlainTextResponse("Invalid opportunity", status_code=400)
+    if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+        return PlainTextResponse("Unsupported form", status_code=415)
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 4096:
+            return PlainTextResponse("Request too large", status_code=413)
+    form = parse_qs(body.decode("utf-8", errors="replace"))
+    status = form.get("status", [""])[0]
+    token = form.get("csrf", [""])[0]
+    confirmation = form.get("confirmed", [""])[0]
+    if status not in APPLICATION_STATUSES or confirmation != "yes":
+        return PlainTextResponse("Confirm the status and choose a valid value", status_code=400)
+    try:
+        csrf = URLSafeTimedSerializer(_settings()[1], salt="careerhunter-application-status-csrf-v1")
+        payload = csrf.loads(token, max_age=SESSION_AGE)
+        if payload != {"scope": "application-status", "id": opportunity_id}:
+            raise BadSignature("invalid scope")
+    except BadSignature:
+        return PlainTextResponse("Form expired; reload the page", status_code=403)
+    if request.headers.get("origin") and request.headers["origin"].rstrip("/") != str(request.base_url).rstrip("/"):
+        return PlainTextResponse("Origin check failed", status_code=403)
+    try:
+        repo = object.__new__(DatabaseRepository)
+        repo.engine = _get_crm_write_engine()
+        item = repo.get_opportunity(opportunity_id)
+        if item is None:
+            return PlainTextResponse("Opportunity not found", status_code=404)
+        item.status = status
+        item.updated_at = utc_now()
+        if status == "applied" and item.applied_at is None:
+            item.applied_at = item.updated_at
+        repo.upsert_opportunity(item)
+    except (RuntimeError, ValueError):
+        logger.warning("Application status update unavailable")
+        return PlainTextResponse("Status update is not configured", status_code=503)
+    except Exception as exc:
+        logger.error("Application status update failed (%s)", type(exc).__name__)
+        return PlainTextResponse("Status update failed", status_code=503)
+    return RedirectResponse("/?view=assistant&updated=1", status_code=303)
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     if not _authenticated(request):
@@ -409,7 +502,15 @@ def home(request: Request):
     if order not in {"fit", "recent"}:
         order = "fit"
     try:
-        return HTMLResponse(render_dashboard(**_panel_data(view, q, page, order)))
+        panel = _panel_data(view, q, page, order)
+        if view == "assistant":
+            csrf = URLSafeTimedSerializer(_settings()[1], salt="careerhunter-application-status-csrf-v1")
+            panel["csrf_tokens"] = {
+                item.opportunity_id: csrf.dumps({"scope": "application-status", "id": item.opportunity_id})
+                for item in [row["item"] for row in panel["backlog"]] + panel["tracked"]
+            }
+            panel["request_updated"] = request.query_params.get("updated") == "1"
+        return HTMLResponse(render_dashboard(**panel))
     except Exception as exc:
         # Never disclose DB URLs, SQL or person records to the browser.
         logger.error("Owner dashboard query failed (%s)", type(exc).__name__)
