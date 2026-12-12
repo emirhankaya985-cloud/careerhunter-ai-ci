@@ -1,0 +1,61 @@
+name: Manual application follow-up reminders
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '10 8 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: careerhunter-followup-reminder
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REF: ${{ github.ref }}
+      GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Skip cleanly when production or private Telegram secrets are not configured
+        id: credentials
+        shell: bash
+        run: |
+          if [ -z "${DATABASE_URL:-}" ] || [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "run_reminder=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SKIP: follow-up reminder secrets are not configured; no message sent"
+            exit 0
+          fi
+          echo "run_reminder=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.credentials.outputs.run_reminder == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.credentials.outputs.run_reminder == 'true'
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Require production database and private Telegram credentials
+        if: steps.credentials.outputs.run_reminder == 'true'
+        shell: bash
+        run: |
+          if [ -z "${DATABASE_URL:-}" ] || [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Production database and Telegram secrets are required; no fallback is allowed." >&2
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "DATABASE_URL must point to PostgreSQL." >&2; exit 1 ;;
+          esac
+      - run: pip install -e .
+        if: steps.credentials.outputs.run_reminder == 'true'
+      - name: Send due manual-application reminders to the configured private Telegram chat
+        if: steps.credentials.outputs.run_reminder == 'true'
+        run: python -m careerhunter.followup_reminder
