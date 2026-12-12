@@ -226,13 +226,32 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
                                 query if view == "jobs" else "",
                                 limit=40 if view == "jobs" else 8,
                                 order=order if view == "jobs" else "recent") if view in {"jobs", "overview"} else ([], False)
+    assistant = []
+    application_counts = {}
+    if view == "assistant":
+        from .application_assistant import HISTORY_LIMIT, application_stats, build_plan
+        from .personal_profile import load_match_profile
+
+        profile = {}
+        if os.environ.get("CAREERHUNTER_PROFILE_JSON", "").strip():
+            try:
+                profile = load_match_profile()
+            except (ValueError, RuntimeError):
+                logger.warning("Private matching profile unavailable for CV draft")
+        history = repo.list_jobs(active_only=False, limit=HISTORY_LIMIT)
+        active = repo.list_jobs(active_only=True, limit=HISTORY_LIMIT)
+        opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
+        assistant = build_plan(active, history, opportunities, people, profile, utc_now())
+        application_counts = application_stats(opportunities)
     return {
+        "assistant": assistant, "application_counts": application_counts,
         "view": view,
         "heading": {"overview": "Kariyer kontrol merkezi", "jobs": "İş fırsatları",
-                    "people": "Doğrulanmış başvuru e-postaları"}[view],
+                    "people": "Doğrulanmış başvuru e-postaları", "assistant": "Başvuru asistanı"}[view],
         "subtitle": {"overview": "İş fırsatlarını ve tarama durumunu tek yerden izle.",
                      "jobs": "Profiline göre sıralanan, kaynağı doğrulanmış iş ilanları.",
-                     "people": "Resmi ilanda başvuru için açıkça belirtilen kurumsal e-posta adresleri."}[view],
+                     "people": "Resmi ilanda başvuru için açıkça belirtilen kurumsal e-posta adresleri.",
+                     "assistant": "Güncel en uygun 10 ilan, risk sinyalleri ve özel hazırlık."}[view],
         "metrics": {"total": summary["total"], "new": summary["new_24h"],
                     "people": len([p for p in people if p.category == "job_application_email"]),
                     "drafts": 0},
@@ -367,7 +386,7 @@ def home(request: Request):
     if not _authenticated(request):
         return RedirectResponse("/login", status_code=303)
     view = request.query_params.get("view", "overview")
-    if view not in {"overview", "jobs", "people"}:
+    if view not in {"overview", "jobs", "people", "assistant"}:
         view = "overview"
     q = request.query_params.get("q", "")[:80].strip()
     try:
