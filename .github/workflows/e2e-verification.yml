@@ -69,3 +69,30 @@ jobs:
         run: |
           cat reports/live-proof/fixture-e2e.log >> "$GITHUB_STEP_SUMMARY" || true
           cat reports/live-proof/verification.json >> "$GITHUB_STEP_SUMMARY" || true
+
+  scheduled-scan-backstop:
+    needs: verify
+    if: >-
+      github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: careerhunter-production-recovery-guard
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Dispatch one scan only when the normal collector is stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAREERHUNTER_E2E_BACKSTOP: 'true'
+        run: python src/careerhunter/daily_recovery_guard.py
