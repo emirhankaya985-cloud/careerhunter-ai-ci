@@ -118,3 +118,47 @@ def test_missing_or_invalid_api_response_aborts_without_dispatch():
             run(token="test", repo=REPOSITORY, ref="refs/heads/main",
                 event="schedule", now=NOW, fetch=fetch)
         assert calls == [None]
+
+
+@pytest.mark.parametrize(("regular", "proof", "proof_step", "expected"), [
+    ([scan(conclusion="success") | {"updated_at": "2026-10-30T08:40:00Z"}], [], "", "healthy"),
+    ([scan(hour=7, conclusion="success") | {"updated_at": "2026-10-30T07:40:00Z"}],
+     [], "", "recovery_dispatched"),
+    ([scan(hour=8, event="workflow_dispatch")], [], "", "already_retried"),
+    ([], [scan(status="queued")], "", "running"),
+    ([], [scan(conclusion="success") | {"id": 123, "updated_at": "2026-10-30T09:00:00Z"}],
+     "success", "healthy"),
+    ([], [scan(conclusion="success") | {"id": 123, "updated_at": "2026-10-30T09:00:00Z"}],
+     "skipped", "recovery_dispatched"),
+])
+def test_scheduled_e2e_backstop_uses_90_minute_freshness(regular, proof, proof_step, expected):
+    dispatches = []
+
+    def fetch(url, token, body=None):
+        if body is not None:
+            dispatches.append((url, body))
+            return None
+        if "/actions/runs/" in url:
+            assert url.endswith("/actions/runs/123/jobs")
+            return {"jobs": [{"name": "scan-only", "steps": [
+                {"name": "Refresh ATS records without outreach", "conclusion": proof_step},
+            ]}]}
+        return {"workflow_runs": proof if "ranking-proof" in url else regular}
+
+    assert run(token="fixture", repo=REPOSITORY, ref="refs/heads/main", event="schedule",
+               now=NOW, fetch=fetch, backstop=True) == expected
+    if expected == "recovery_dispatched":
+        assert len(dispatches) == 1
+        assert dispatches[0][0].endswith("/actions/workflows/daily.yml/dispatches")
+        assert dispatches[0][1] == b'{"ref":"main"}'
+    else:
+        assert not dispatches
+
+
+def test_e2e_backstop_cannot_dispatch_from_manual_health_run():
+    def no_fetch(*args, **kwargs):
+        raise AssertionError("No GitHub API calls allowed before validating event")
+
+    with pytest.raises(RuntimeError, match="requires its scheduled event"):
+        run(token="fixture", repo=REPOSITORY, ref="refs/heads/main",
+            event="workflow_dispatch", now=NOW, fetch=no_fetch, backstop=True)
