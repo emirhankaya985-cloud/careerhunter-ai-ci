@@ -6,6 +6,7 @@ on:
     paths:
       - "src/careerhunter/**"
       - "tests/test_e2e_workflow.py"
+      - "tests/test_daily_recovery_guard.py"
       - ".github/workflows/e2e-verification.yml"
   schedule:
     - cron: '55 8 * * *'
@@ -28,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p reports/live-proof
-          pytest -q tests/test_e2e_workflow.py tests/test_live_verify.py | tee reports/live-proof/fixture-e2e.log
+          pytest -q tests/test_e2e_workflow.py tests/test_live_verify.py tests/test_daily_recovery_guard.py | tee reports/live-proof/fixture-e2e.log
       - name: Check actual public ATS health separately
         shell: bash
         run: |
@@ -70,12 +71,13 @@ jobs:
           cat reports/live-proof/fixture-e2e.log >> "$GITHUB_STEP_SUMMARY" || true
           cat reports/live-proof/verification.json >> "$GITHUB_STEP_SUMMARY" || true
 
-  scheduled-scan-backstop:
+  stale-scan-backstop:
     needs: verify
     if: >-
       github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'schedule'
+      (github.event_name == 'schedule' || github.event_name == 'push') &&
+      github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 4
     permissions:

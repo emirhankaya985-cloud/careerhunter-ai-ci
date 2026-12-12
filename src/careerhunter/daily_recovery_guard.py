@@ -126,16 +126,27 @@ def backstop_decision(regular: list[dict], proof: list[dict], now: datetime,
 
 
 def run(*, token: str, repo: str, ref: str, event: str,
-        now: datetime | None = None, fetch=_request, backstop: bool = False) -> str:
+        now: datetime | None = None, fetch=_request, backstop: bool = False,
+        expected_sha: str | None = None) -> str:
     # Production guard cannot be repurposed by fork PRs or arbitrary branches.
     if repo != REPOSITORY or ref != "refs/heads/main":
         raise RuntimeError("Recovery limited to the exact production main branch")
-    if event not in {"schedule", "workflow_dispatch"}:
-        raise RuntimeError("Recovery requires a scheduled or owner-triggered run")
-    if backstop and event != "schedule":
-        raise RuntimeError("The E2E backstop requires its scheduled event")
+    if event not in {"schedule", "workflow_dispatch"} and not (
+            backstop and event == "push"):
+        raise RuntimeError("Recovery requires a scheduled, owner-triggered or verified release run")
+    if backstop and event not in {"schedule", "push"}:
+        raise RuntimeError("The E2E backstop requires its scheduled event or a verified release")
     if not token:
         raise RuntimeError("GitHub Actions recovery token is missing")
+    if event == "push":
+        if (not expected_sha or len(expected_sha) != 40
+                or any(char not in "0123456789abcdef" for char in expected_sha)):
+            raise RuntimeError("Release recovery requires an exact main commit")
+        current = fetch(API_ROOT + "/commits/main", token)
+        if not isinstance(current, dict) or not isinstance(current.get("sha"), str):
+            raise RuntimeError("Cannot verify the current production commit")
+        if current["sha"] != expected_sha:
+            return "superseded_release"
     now = now or datetime.now(timezone.utc)
     regular = _history(WORKFLOW, token, fetch)
     choice = (backstop_decision(regular, _history(PROOF_WORKFLOW, token, fetch), now, token, fetch)
@@ -156,7 +167,8 @@ def main() -> int:
                      repo=os.getenv("GITHUB_REPOSITORY", ""),
                      ref=os.getenv("GITHUB_REF", ""),
                      event=os.getenv("GITHUB_EVENT_NAME", ""),
-                     backstop=os.getenv("CAREERHUNTER_E2E_BACKSTOP") == "true")
+                     backstop=os.getenv("CAREERHUNTER_E2E_BACKSTOP") == "true",
+                     expected_sha=os.getenv("GITHUB_SHA"))
     except (RuntimeError, HTTPError, URLError, TimeoutError, ValueError, OSError):
         # Avoid showing token-bearing HTTP exception URLs in runner logs.
         print("FAIL: CareerHunter daily recovery guard could not verify/dispatch")

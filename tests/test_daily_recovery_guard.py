@@ -162,3 +162,48 @@ def test_e2e_backstop_cannot_dispatch_from_manual_health_run():
     with pytest.raises(RuntimeError, match="requires its scheduled event"):
         run(token="fixture", repo=REPOSITORY, ref="refs/heads/main",
             event="workflow_dispatch", now=NOW, fetch=no_fetch, backstop=True)
+
+
+@pytest.mark.parametrize(("same_head", "recent", "expected", "write_count"), [
+    (False, False, "superseded_release", 0),
+    (True, True, "healthy", 0),
+    (True, False, "recovery_dispatched", 1),
+])
+def test_release_backstop_only_repairs_exact_main_when_stale(
+        same_head, recent, expected, write_count):
+    events = []
+    head = "a" * 40
+
+    def fetch(url, token, body=None):
+        events.append((url, body))
+        if url.endswith("/commits/main"):
+            return {"sha": head if same_head else "b" * 40}
+        if body is not None:
+            assert url.endswith("/actions/workflows/daily.yml/dispatches")
+            assert body == b'{"ref":"main"}'
+            return None
+        if recent and "/daily.yml/" in url:
+            return {"workflow_runs": [scan(conclusion="success") | {
+                "updated_at": "2026-10-30T09:40:00Z",
+            }]}
+        return {"workflow_runs": []}
+
+    assert run(token="fixture", repo=REPOSITORY, ref="refs/heads/main", event="push",
+               now=NOW, fetch=fetch, backstop=True, expected_sha=head) == expected
+    assert sum(body is not None for _, body in events) == write_count
+    if not same_head:
+        assert len(events) == 1
+
+
+@pytest.mark.parametrize(("backstop", "expected_sha"), [
+    (False, "a" * 40),
+    (True, None),
+    (True, "not-an-exact-sha"),
+])
+def test_unbound_or_regular_push_cannot_access_workflow_history(backstop, expected_sha):
+    def no_fetch(*args, **kwargs):
+        raise AssertionError("Push context must be authenticated first")
+
+    with pytest.raises(RuntimeError):
+        run(token="fixture", repo=REPOSITORY, ref="refs/heads/main", event="push",
+            now=NOW, fetch=no_fetch, backstop=backstop, expected_sha=expected_sha)
