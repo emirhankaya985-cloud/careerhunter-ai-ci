@@ -1,4 +1,5 @@
 import httpx
+from careerhunter.models import Opportunity
 
 from careerhunter import gmail_inbox
 
@@ -6,6 +7,39 @@ from careerhunter import gmail_inbox
 def test_classification_conservative():
     assert gmail_inbox.classify("Interview invitation", "") == "interview"
     assert gmail_inbox.classify("Interview invitation", "Thank you for applying") == "needs_review"
+
+
+def test_application_match_requires_unique_company_and_role():
+    opportunity = Opportunity(
+        opportunity_id="lever:42", company="Acme Labs", title="Python Backend Engineer",
+        status="discovered", job_url="https://jobs.example.test/42",
+    )
+    match = gmail_inbox.match_opportunity(
+        "Interview invitation: Acme Labs Python Backend Engineer",
+        "Schedule your interview", "interview", [opportunity],
+    )
+    assert match == {
+        "status": "matched", "opportunity_id": "lever:42", "company": "Acme Labs",
+        "title": "Python Backend Engineer", "current_status": "discovered",
+        "suggested_status": "interview", "job_url": "https://jobs.example.test/42",
+        "needs_owner_review": True,
+    }
+    assert opportunity.status == "discovered"
+
+
+def test_application_match_is_ambiguous_or_unmatched_without_mutation():
+    first = Opportunity(opportunity_id="a", company="Acme Labs", title="Backend Engineer")
+    second = Opportunity(opportunity_id="b", company="Acme Labs", title="Backend Engineer")
+    ambiguous = gmail_inbox.match_opportunity(
+        "Acme Labs Backend Engineer interview", "Interview invitation", "interview",
+        [first, second],
+    )
+    assert ambiguous["status"] == "ambiguous"
+    assert "opportunity_id" not in ambiguous
+    assert gmail_inbox.match_opportunity(
+        "Interview invitation", "Schedule your interview", "interview", [first]
+    )["status"] == "unmatched"
+    assert first.status == second.status == "discovered"
 
 
 def test_disabled_does_not_contact_google(monkeypatch):
