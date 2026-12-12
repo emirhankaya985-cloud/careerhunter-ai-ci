@@ -13,14 +13,14 @@ jobs:
   scan-only:
     if: >-
       github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' &&
-      github.event.before == '86f3aa14b36cbcea4e792b14fec0e6587795e4b9' &&
-      github.event.head_commit.message == 'Recover stale CareerHunter scan once [10h00-f7ae84]' &&
+      github.event.before == '471fc92c98adc9dbc9de4a1b6e1da865affca3c9' &&
+      github.event.head_commit.message == 'Recover stale CareerHunter scan once [18h20-b8e731]' &&
       github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - name: Refuse expired recovery
-        run: test "$(date -u +%s)" -lt 1797059160
+        run: test "$(date -u +%s)" -lt 1797100200
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -72,7 +72,7 @@ jobs:
           CAREERHUNTER_PROFILE_JSON: ${{ secrets.CAREERHUNTER_PROFILE_JSON }}
         shell: bash
         run: |
-          test "$(date -u +%s)" -lt 1797059160
+          test "$(date -u +%s)" -lt 1797100200
           case "$DATABASE_URL" in
             postgres://*|postgresql://*|postgresql+psycopg://*) ;;
             *) echo "Production PostgreSQL required" >&2; exit 1 ;;
