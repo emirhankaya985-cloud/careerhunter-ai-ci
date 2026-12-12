@@ -114,6 +114,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <div class="links">
 <a class="navlink {% if view=='overview' %}selected{% endif %}" href="/">◈ &nbsp; Genel Bakış</a>
 <a class="navlink {% if view=='jobs' %}selected{% endif %}" href="/?view=jobs">⌕ &nbsp; İş İlanları</a>
+<a class="navlink {% if view=='assistant' %}selected{% endif %}" href="/?view=assistant">Başvuru Asistanı</a>
 <a class="navlink {% if view=='people' %}selected{% endif %}" href="/?view=people">✉ &nbsp; Başvuru E-postaları</a>
 </div></div>
 <div class="sidebarbottom">◉ Özel oturum açık
@@ -177,6 +178,19 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% if has_next %}<a class="pagebtn" href="/?view=jobs&q={{ query|urlencode }}&sort={{ sort }}&page={{ page+1 }}">Sonraki →</a>{% endif %}
 </div></section>
 
+{% elif view=='assistant' %}
+<section class="panel"><h2>Başvuru hazırlığı · En fazla 10 ilan</h2>
+<p class="muted">70+ profil puanı, Türkiye'den doğrulanmış uzaktan çalışma ve son 48 saat ATS kanıtı. En fazla 6000 güncel ve 6000 geçmiş kayıt incelenir. Risk sinyalleri sahte ilan kanıtı değildir. Başvurular ve mesajlar gönderilmez.</p>
+<p>CRM durumları: {% for key, value in application_counts.items() %}{{ key }}: {{ value }} · {% endfor %}</p>
+{% for item in assistant %}<section class="panel"><h3>{{ item.job.company }} — {{ item.job.title }}</h3>
+<p>Profil: {{ item.job.match_score }}/100 · Risk: {{ item.risk }}/100 · Öncelik: {{ item.priority }}</p>
+{% for reason in item.reasons %}<p class="small muted">{{ reason }}</p>{% endfor %}
+<a class="link" href="{{ item.job.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">Resmi başvuru sayfası ↗</a>
+<details><summary>İlana özel CV taslağı</summary>{% if item.cv %}<pre style="white-space:pre-wrap">{{ item.cv }}</pre>{% else %}<p>Doğrulanmış özel profil bilgileri gerekli; örnek CV kullanılmadı.</p>{% endif %}</details>
+<details><summary>Mülakat hazırlığı</summary><ul>{% for q in item.questions %}<li>{{ q }}</li>{% endfor %}</ul></details>
+<details><summary>Doğrulanmış şirket bağlantıları</summary>{% for c in item.contacts %}<p>{{ c.name }} — {{ c.role }} · <a href="{{ c.primary_source_url|safe_href }}" rel="noopener noreferrer" target="_blank">Kanıt</a></p>{% else %}<p>Doğrulanmış bağlantı bulunamadı.</p>{% endfor %}</details>
+</section>{% else %}<p>Şu anda tüm kriterleri karşılayan yeni bir aday ilan yok.</p>{% endfor %}
+</section>
 {% elif view=='people' %}
 <section class="panel"><h2>✉ Doğrulanmış başvuru e-posta adresleri</h2>
 <p class="muted">Yalnızca resmi ilan metninde başvuruların e-posta ile kabul edildiği açıkça belirtilen kurumsal adresler görünür. Sistem e-posta taslağı veya gönderimi yapmaz.</p>
