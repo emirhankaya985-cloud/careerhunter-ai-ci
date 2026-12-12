@@ -114,6 +114,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <div class="links">
 <a class="navlink {% if view=='overview' %}selected{% endif %}" href="/">◈ &nbsp; Genel Bakış</a>
 <a class="navlink {% if view=='jobs' %}selected{% endif %}" href="/?view=jobs">⌕ &nbsp; İş İlanları</a>
+<a class="navlink {% if view=='inbox' %}selected{% endif %}" href="/?view=inbox">Gelen Başvuru Yanıtları</a>
 <a class="navlink {% if view=='assistant' %}selected{% endif %}" href="/?view=assistant">Başvuru Asistanı</a>
 <a class="navlink {% if view=='people' %}selected{% endif %}" href="/?view=people">✉ &nbsp; Başvuru E-postaları</a>
 </div></div>
@@ -178,6 +179,17 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 {% if has_next %}<a class="pagebtn" href="/?view=jobs&q={{ query|urlencode }}&sort={{ sort }}&page={{ page+1 }}">Sonraki →</a>{% endif %}
 </div></section>
 
+{% elif view=='inbox' %}
+<section class="panel"><h2>Gelen başvuru yanıtları</h2>
+<p class="muted">Son 30 gün, en fazla 20 aday ileti. Yalnızca salt okunur erişim; hiçbir ileti taşınmaz, silinmez, yanıtlanmaz veya okundu olarak işaretlenmez. Sınıflandırmalar kesin karar değildir.</p>
+{% if inbox.status == 'ready' %}
+{% if inbox.limited %}<p>Sonuç sınırlandı; diğer iletileri Gmail üzerinden inceleyin.</p>{% endif %}
+{% for item in inbox.items %}<section class="panel"><strong>{{ item.subject }}</strong><p>{{ item.sender }} · {{ item.date }}</p>
+<p>{{ {'application':'Başvuru alındı','interview':'Mülakat','assessment':'Teknik değerlendirme','rejection':'Olumsuz dönüş','followup':'Takip','needs_review':'İnceleme gerekli'}[item.category] }}</p>
+<a class="link" href="{{ item.gmail_url|safe_href }}" target="_blank" rel="noopener noreferrer">Gmail'de aç ↗</a></section>
+{% else %}<p>Bu aramada ilgili ileti bulunamadı.</p>{% endfor %}
+{% else %}<p>Gmail bağlantısı hazır değil: {{ inbox.status }}</p>{% endif %}
+</section>
 {% elif view=='assistant' %}
 <section class="panel"><h2>Başvuru hazırlığı · En fazla 10 ilan</h2>
 <p class="muted">70+ profil puanı, Türkiye'den doğrulanmış uzaktan çalışma ve son 48 saat ATS kanıtı. En fazla 6000 güncel ve 6000 geçmiş kayıt incelenir. Risk sinyalleri sahte ilan kanıtı değildir. Başvurular ve mesajlar gönderilmez.</p>

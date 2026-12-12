@@ -13,8 +13,7 @@ owner's career profile, and stores matching opportunities for review.</p>
 <p>When an official listing explicitly says applications are accepted by email,
 CareerHunter may record the listed corporate address and source link. The owner
 reviews opportunities and applies independently.</p>
-<p>CareerHunter does not connect to Gmail, send email, request a CV, or submit
-applications.</p>
+<p>With the owner's explicit authorization, CareerHunter may read a bounded set of recent recruitment messages to suggest classifications. It does not send email, request a CV, or submit applications through the dashboard.</p>
 """),
     "/privacy": ("CareerHunter Privacy Policy", """
 <p>CareerHunter processes public job-listing information and the owner's profile
@@ -22,8 +21,7 @@ information to identify and rank relevant jobs and internships.</p>
 <p>Verified application email addresses are recorded only when they appear in an
 official listing next to an explicit instruction to apply by email. The listing
 source is retained so the owner can verify the address.</p>
-<p>CareerHunter does not request Gmail or other mailbox access, does not send
-email, and does not collect or store CV files.</p>
+<p>Optional Gmail read-only access is limited to recent recruitment search results for private owner review. Message subjects, senders, dates and snippets are not persisted by this feature or published in logs; no messages are modified. It does not send email or store CV files through this feature.</p>
 <p>Job availability and listing content are controlled by their publishers.
 The owner can review stored profile and opportunity information through the
 private dashboard.</p>
