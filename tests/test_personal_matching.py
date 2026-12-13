@@ -198,3 +198,56 @@ def test_domestic_ankara_without_country_name_is_eligible():
     scored = matcher.score(role)
     assert scored.eligibility_status == "eligible"
 
+def test_electronics_candidate_new_grad_skills_match_without_lowering_threshold():
+    from datetime import datetime, timezone
+
+    profile = {
+        "skills": ["C++", "ROS", "Gazebo", "Python", "SQL", "API", "GitHub"],
+        "target_roles": ["Junior Software Engineer", "AI Automation Engineer"],
+        "target_countries": ["Türkiye"],
+    }
+    matcher = RuleBasedMatcher(
+        profile, {"junior": ["junior"], "senior": ["senior", "staff"]},
+        prioritize_turkiye=True,
+    )
+    job = example_job(
+        title="New Grad Robotics Software Engineer",
+        description=(
+            "C++ ROS 2 Gazebo software development. Final-year students welcome. "
+            "Istanbul office; paid full-time role."
+        ),
+    ).model_copy(update={
+        "location": "Istanbul",
+        "remote_type": "hybrid",
+        "published_at": datetime.now(timezone.utc),
+    })
+
+    scored = matcher.score(job)
+
+    assert scored.experience_level == "junior"
+    assert {"C++", "ROS", "Gazebo"}.issubset(set(scored.skills_required))
+    assert scored.eligibility_status == "eligible"
+    assert scored.match_score >= 70
+
+
+def test_robotics_skill_match_does_not_override_senior_or_ineligible_gates():
+    profile = {
+        "skills": ["C++", "ROS", "Gazebo", "Python"],
+        "target_roles": ["Junior Software Engineer"],
+        "target_countries": ["Türkiye"],
+    }
+    matcher = RuleBasedMatcher(
+        profile, {"junior": ["junior"], "senior": ["senior", "staff"]},
+        prioritize_turkiye=True,
+    )
+    job = example_job(
+        title="Senior Robotics Software Engineer",
+        description="C++ ROS Gazebo; requires minimum 8 years of experience. US only remote.",
+    ).model_copy(update={"location": "Remote US-only", "remote_type": "remote"})
+
+    scored = matcher.score(job)
+
+    assert scored.experience_level == "senior"
+    assert scored.eligibility_status == "ineligible"
+    assert scored.match_score <= 35
+
