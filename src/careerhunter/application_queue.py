@@ -69,7 +69,7 @@ def enqueue(repo, active, now=None):
 
 
 def queue_rows(repo, history, active, now):
-    """Display pending durable records even when verification becomes stale."""
+    """Show only currently eligible pending jobs; preserve durable owner records."""
     lookup = {f"{j.source}:{j.job_id}": j for j in history}
     live_ids = {f"{j.source}:{j.job_id}" for j in active}
     result = []
@@ -77,15 +77,13 @@ def queue_rows(repo, history, active, now):
         if item.status not in {"discovered", "reviewed"}:
             continue
         job = lookup.get(item.opportunity_id)
-        queue_text = item.title + " " + (job.title if job else "")
-        if job:
-            queue_text += " " + job.employment_type
-        if INTERNSHIP.search(queue_text):
+        if not job or item.opportunity_id not in live_ids:
             continue
-        is_live = bool(job and item.opportunity_id in live_ids and eligible(job, now))
-        result.append({"item": item, "job": job, "ready": is_live})
-    return sorted(result, key=lambda row: (not row["ready"], -(row["item"].fit_score or 0),
-                                            row["item"].opportunity_id))
+        queue_text = item.title + " " + job.title + " " + job.employment_type
+        if INTERNSHIP.search(queue_text) or not eligible(job, now):
+            continue
+        result.append({"item": item, "job": job, "fit_score": job.match_score, "ready": True})
+    return sorted(result, key=lambda row: (-(row["fit_score"] or 0), row["item"].opportunity_id))
 
 
 def main():
