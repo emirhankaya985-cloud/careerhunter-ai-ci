@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_hourly_collection_and_recovery_workflows_are_scan_only():
     daily = (ROOT / ".github/workflows/daily.yml").read_text(encoding="utf-8")
     recovery = (ROOT / ".github/workflows/daily-recovery.yml").read_text(encoding="utf-8")
-    assert "cron: '17 * * * *'" in daily
+    assert "cron: '21 * * * *'" in daily
     assert "cron: '45 * * * *'" in recovery
     assert "python -m careerhunter run --slot jobs" in daily
     assert "workflow_dispatch:" in daily

@@ -5,7 +5,7 @@ name: CareerHunter Daily Recovery Guard
 on:
   workflow_dispatch:
   schedule:
-    # Run away from the top of the hour, after the primary :17 collection.
+    # Run away from the top of the hour, after the primary :21 collection.
     - cron: '45 * * * *'
     # Secondary guard in case GitHub delays/drops the first schedule.
     - cron: '55 * * * *'
