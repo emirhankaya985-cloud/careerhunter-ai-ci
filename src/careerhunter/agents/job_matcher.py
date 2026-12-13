@@ -58,6 +58,21 @@ ROLE_FAMILIES = (
 )
 
 
+_SECURITY_DOMAIN_TITLE = re.compile(
+    r"\b(?:security|secure|cyber[ -]?security|information security|infosec|"
+    r"application security|product security|penetration[ -]?testing)\b",
+    re.IGNORECASE,
+)
+_SECURITY_PROFILE_EVIDENCE = re.compile(
+    r"\b(?:security engineering|security engineer|security specialist|"
+    r"cyber[ -]?security|information security|infosec|appsec|"
+    r"application security|product security|penetration testing|"
+    r"vulnerability (?:research|management|analysis)|threat modeling|"
+    r"secure coding|container security|security operations)\b",
+    re.IGNORECASE,
+)
+
+
 def _contains(text: str, term: str) -> bool:
     return bool(re.search(r"(?<!\w)" + re.escape(term.casefold()) + r"(?!\w)", text))
 
@@ -262,6 +277,16 @@ class RuleBasedMatcher:
         fee = any(_contains(requirement_text, phrase) for phrase in (
             "application fee of", "fee is required to apply", "başvuru ücreti zorunludur",
         ))
+        security_domain_role = bool(_SECURITY_DOMAIN_TITLE.search(title))
+        profile_security_text = " ".join(
+            str(item)
+            for field in ("skills", "experience")
+            for item in self.profile.get(field, [])
+        )
+        has_security_profile_evidence = bool(
+            _SECURITY_PROFILE_EVIDENCE.search(fold(profile_security_text))
+        )
+
         if not self.prioritize_turkiye:
             if is_senior or requires_senior_experience:
                 total = min(total, 20)
@@ -275,6 +300,10 @@ class RuleBasedMatcher:
             total, gate_reason = min(total, 35), "Türkiye çalışma bölgesi dışında"
         elif accounting_required and not accounting_known:
             total, gate_reason = min(total, 59), "Muhasebe veya finans analisti deneyimi aranıyor"
+        elif security_domain_role and not has_security_profile_evidence:
+            total, gate_reason = min(total, 69), (
+                "Güvenlik alanı için profilde açık beceri veya deneyim kanıtı yok"
+            )
         elif three_year_min or (mid_level_title and not (entry_years or junior_evidence)):
             job.experience_level = "mid"
             total, gate_reason = min(total, 69), "Yeni mezun düzeyine uygun deneyim kanıtı bulunamadı"
