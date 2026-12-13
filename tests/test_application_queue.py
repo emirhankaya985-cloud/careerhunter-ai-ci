@@ -52,3 +52,21 @@ def test_application_conversion_rates_use_owner_recorded_statuses():
     assert result["tracked_applications"] == 5
     assert result["interview_rate"] == 40.0
     assert result["offer_rate"] == 20.0
+
+
+def test_stale_persisted_internship_is_hidden_from_manual_backlog(tmp_path):
+    from careerhunter.models import Opportunity
+
+    repo = SQLiteRepository(tmp_path / "queue-intern.db")
+    internship = job(99, title="Software Engineer Intern")
+    repo.upsert_opportunity(Opportunity(
+        opportunity_id="lever:99", job_id="99", title=internship.title,
+        company=internship.company, job_url=internship.job_url, fit_score=90,
+        status="discovered",
+    ))
+
+    rows = queue_rows(repo, [internship], [internship], NOW)
+
+    assert rows == []
+    assert repo.get_opportunity("lever:99").status == "discovered"
+
