@@ -59,16 +59,16 @@ ROLE_FAMILIES = (
 
 
 _SECURITY_DOMAIN_TITLE = re.compile(
-    r"\\b(?:security|secure|cyber[ -]?security|information security|infosec|"
-    r"application security|product security|penetration[ -]?testing)\\b",
+    r"\b(?:security|secure|cyber[ -]?security|information security|infosec|"
+    r"application security|product security|penetration[ -]?testing)\b",
     re.IGNORECASE,
 )
 _SECURITY_PROFILE_EVIDENCE = re.compile(
-    r"\\b(?:security engineering|security engineer|security specialist|"
+    r"\b(?:security engineering|security engineer|security specialist|"
     r"cyber[ -]?security|information security|infosec|appsec|"
     r"application security|product security|penetration testing|"
     r"vulnerability (?:research|management|analysis)|threat modeling|"
-    r"secure coding|container security|security operations)\\b",
+    r"secure coding|container security|security operations)\b",
     re.IGNORECASE,
 )
 
