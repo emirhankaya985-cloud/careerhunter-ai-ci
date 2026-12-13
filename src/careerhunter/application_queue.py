@@ -77,6 +77,11 @@ def queue_rows(repo, history, active, now):
         if item.status not in {"discovered", "reviewed"}:
             continue
         job = lookup.get(item.opportunity_id)
+        queue_text = item.title + " " + (job.title if job else "")
+        if job:
+            queue_text += " " + job.employment_type
+        if INTERNSHIP.search(queue_text):
+            continue
         is_live = bool(job and item.opportunity_id in live_ids and eligible(job, now))
         result.append({"item": item, "job": job, "ready": is_live})
     return sorted(result, key=lambda row: (not row["ready"], -(row["item"].fit_score or 0),
