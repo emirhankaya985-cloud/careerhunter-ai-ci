@@ -37,6 +37,7 @@ def decision(runs: list[dict], now: datetime) -> str:
     now = now.astimezone(timezone.utc)
     window_start = now.replace(minute=0, second=0, microsecond=0)
     current = []
+    crossed_hour_success = False
     active = []
     for run in runs:
         if not isinstance(run, dict) or run.get("head_branch") != "main":
@@ -46,8 +47,13 @@ def decision(runs: list[dict], now: datetime) -> str:
         started = _created_at(run.get("created_at"))
         if started is not None and window_start <= started <= now:
             current.append(run)
+        elif started is not None and started < window_start:
+            finished = _created_at(run.get("updated_at"))
+            if (run.get("status") == "completed" and run.get("conclusion") == "success"
+                    and finished is not None and window_start <= finished <= now):
+                crossed_hour_success = True
 
-    if any(run.get("status") == "completed" and
+    if crossed_hour_success or any(run.get("status") == "completed" and
            run.get("conclusion") == "success" for run in current):
         return "healthy"
     if active:
