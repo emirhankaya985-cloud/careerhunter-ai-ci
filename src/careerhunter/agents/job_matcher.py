@@ -29,6 +29,12 @@ SKILL_ALIASES = {
     "RAG": ("retrieval augmented generation", "rag"),
     "JavaScript": ("javascript", "typescript", "node.js"),
     "Data Analysis": ("data analysis", "data analytics", "pandas"),
+    "C++": ("c++", "cpp", "c plus plus"),
+    "ROS": ("ros", "ros 2", "ros2", "robot operating system"),
+    "ROS 2": ("ros 2", "ros2", "robot operating system"),
+    "Gazebo": ("gazebo", "gazebo simulator"),
+    "GitHub": ("github", "github actions"),
+    "API": ("api", "apis", "api development", "application programming interface"),
 }
 ROLE_FAMILIES = (
     (("python", "backend", "back-end", "software engineer", "software developer",
@@ -46,6 +52,9 @@ ROLE_FAMILIES = (
       "industrial automation", "elektrik mühendisi", "elektronik mühendisi",
       "gömülü yazılım", "otomasyon mühendisi"), ("Electrical", "Electronics",
                                                 "Embedded", "Elektrik", "Elektronik", "Automation")),
+    (("robotics engineer", "robotics software", "autonomous systems engineer",
+      "autonomous software engineer", "control systems engineer", "mechatronics engineer"),
+     ("Robotics", "Autonomous", "Control Systems", "Mechatronics")),
 )
 
 
@@ -87,7 +96,9 @@ class RuleBasedMatcher:
             job.remote_type = "remote"
         junior_terms = self.keywords.get("junior", []) + [
             "intern", "apprentice", "trainee", "new grad", "new graduate",
-            "early career", "yeni mezun", "başlangıç seviyesi"]
+            "early career", "early careers", "entry level", "entry-level", "graduate engineer",
+            "graduate program", "graduate programme", "graduate development",
+            "yeni mezun", "başlangıç seviyesi"]
         is_internship = any(_contains(title, term) for term in (
             "intern", "internship", "staj", "stajyer", "apprenticeship", "apprentice"
         ))
@@ -158,6 +169,19 @@ class RuleBasedMatcher:
             )) and any(any(_contains(role, term) for term in (
                 "software", "python", "backend", "developer", "qa"
             )) for role in roles)
+        # Robotics titles can match when the candidate has at least two distinct,
+        # explicitly declared robotics stack skills, even if target_roles is broad.
+        robotics_title = any(_contains(title, term) for term in (
+            "robotics", "autonomous systems", "mechatronics", "control systems"
+        ))
+        robotics_skill_groups = (
+            ("C++",), ("ROS", "ROS 2"), ("Gazebo",),
+        )
+        robotics_evidence = sum(any(skill in matched for skill in group)
+                                for group in robotics_skill_groups)
+        if robotics_title and robotics_evidence >= 2:
+            matched_family = True
+
         generic_role_terms = {"engineer", "developer", "analyst", "support", "intern"}
         title_role = any(_contains(title, role) for role in roles if role)
         generic_overlap = any(_contains(title, x) for x in generic_role_terms)
