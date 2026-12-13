@@ -251,3 +251,46 @@ def test_robotics_skill_match_does_not_override_senior_or_ineligible_gates():
     assert scored.eligibility_status == "ineligible"
     assert scored.match_score <= 35
 
+def test_security_specialist_role_stays_below_threshold_without_profile_evidence():
+    profile = {
+        "skills": ["Python", "C++", "Java", "JavaScript", "SQL"],
+        "target_roles": ["Junior Software Engineer"],
+        "target_countries": ["Türkiye"],
+    }
+    matcher = RuleBasedMatcher(
+        profile, {"junior": ["junior"], "senior": ["senior", "staff"]},
+        prioritize_turkiye=True,
+    )
+    role = example_job(
+        title="Security Software Engineer",
+        description=(
+            "Python C++ Java JavaScript SQL. Home based - Worldwide. "
+            "Security engineering and vulnerability research."
+        ),
+    ).model_copy(update={"location": "Home based - Worldwide"})
+    scored = matcher.score(role)
+    assert scored.match_score <= 69
+    assert "Güvenlik alanı için profilde açık beceri veya deneyim kanıtı yok" in scored.gaps
+
+
+def test_security_role_can_score_when_profile_has_explicit_security_evidence():
+    profile = {
+        "skills": ["Python", "Application Security"],
+        "experience": ["secure coding"],
+        "target_roles": ["Junior Software Engineer"],
+        "target_countries": ["Türkiye"],
+    }
+    matcher = RuleBasedMatcher(
+        profile, {"junior": ["junior"], "senior": ["senior", "staff"]},
+        prioritize_turkiye=True,
+    )
+    role = example_job(
+        title="Junior Security Software Engineer",
+        description=(
+            "Python application security and secure coding. "
+            "Home based - Worldwide."
+        ),
+    ).model_copy(update={"location": "Home based - Worldwide"})
+    scored = matcher.score(role)
+    assert scored.match_score >= 70
+    assert "Güvenlik alanı için profilde açık beceri veya deneyim kanıtı yok" not in scored.gaps
