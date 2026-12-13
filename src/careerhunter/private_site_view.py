@@ -201,7 +201,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <p class="muted">70+ uygun ilanlar otomatik birikir. CV yükleme veya otomatik gönderim gerekmez. Başvuruları resmi sayfada kendin tamamla. Eski kayıtlar korunur; güncelliği doğrulanmayan ilanlar yeniden kontrol gerektirir.</p>
 {% if request_updated|default(false) %}<p class="hint" role="status">Başvuru durumu güncellendi.</p>{% endif %}
 {% for row in backlog %}<section class="panel"><strong>{{ row.item.company }} — {{ row.item.title }}</strong>
-<p>{{ row.item.fit_score }}/100 · {{ "Başvuruya hazır" if row.ready else "Yeniden doğrulama gerekli" }}</p>
+<p>{{ row.fit_score }}/100 · Başvuruya hazır</p>
 {% if row.item.job_url %}<a class="link" href="{{ row.item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">İlanı aç ↗</a>{% endif %}
 <form class="status-form" method="post" action="/applications/{{ row.item.opportunity_id|urlencode }}/status">
 <input type="hidden" name="csrf" value="{{ (csrf_tokens|default({})).get(row.item.opportunity_id, '') }}">
