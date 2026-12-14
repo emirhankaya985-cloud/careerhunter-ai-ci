@@ -70,3 +70,28 @@ def test_stale_persisted_internship_is_hidden_from_manual_backlog(tmp_path):
     assert rows == []
     assert repo.get_opportunity("lever:99").status == "discovered"
 
+
+def test_pending_queue_uses_current_score_without_mutating_history(tmp_path):
+    repo = SQLiteRepository(tmp_path / "score.db")
+    original = [job(1, match_score=81), job(2, match_score=72),
+                job(3, match_score=85), job(4, match_score=90)]
+    assert enqueue(repo, original, NOW) == 4
+    applied = repo.get_opportunity("lever:4")
+    applied.status = "applied"
+    repo.upsert_opportunity(applied)
+    current = [job(1, match_score=69), job(2, match_score=69),
+               job(3, match_score=74), job(4, match_score=69)]
+    rows = queue_rows(repo, current, current, NOW)
+    assert [(r["item"].opportunity_id, r["item"].fit_score) for r in rows] == [("lever:3", 74)]
+    assert repo.get_opportunity("lever:1").fit_score == 81
+    assert repo.get_opportunity("lever:2").fit_score == 72
+    assert repo.get_opportunity("lever:3").fit_score == 85
+    assert repo.get_opportunity("lever:4").status == "applied"
+
+
+def test_closed_job_is_hidden_from_pending_queue(tmp_path):
+    repo = SQLiteRepository(tmp_path / "closed.db")
+    assert enqueue(repo, [job(1)], NOW) == 1
+    closed = job(1, status="closed")
+    assert queue_rows(repo, [closed], [], NOW) == []
+    assert repo.get_opportunity("lever:1").status == "discovered"
