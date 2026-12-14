@@ -1,0 +1,47 @@
+name: One-time Neon recovery secret setup
+on:
+  push:
+    branches: ['setup/neon-recovery-secret-20261214']
+    paths: ['.github/workflows/neon-recovery-setup.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: careerhunter-neon-secret-setup
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/setup/neon-recovery-secret-20261214'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      RECOVERY_TOKEN: ${{ secrets.CAREERHUNTER_RECOVERY_TOKEN }}
+      NEON_KEY: ${{ secrets.NEON_RECOVERY_API_KEY }}
+    steps:
+      - name: Verify and install scoped token in existing Neon function
+        shell: bash
+        run: |
+          set +x
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, uuid, sys
+          token=os.environ.get("RECOVERY_TOKEN")
+          key=os.environ.get("NEON_KEY")
+          if not token or not key:
+              sys.exit("Required repository secret is missing")
+          def call(url, headers, data=None):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers=headers, data=data), timeout=25) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  sys.exit("API HTTP status: " + str(e.code))
+              except Exception:
+                  sys.exit("API request failed")
+          gh="https://api.github.com/repos/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/daily-recovery.yml"
+          call(gh, {"Authorization":"Bearer "+token,"User-Agent":"CareerHunter-recovery-setup","Accept":"application/vnd.github+json"})
+          url="https://console.neon.tech/api/v2/projects/hidden-fog-42701810/branches/br-autumn-cell-bb1fk9d1/functions/careerhunterrecovery"
+          headers={"Authorization":"Bearer "+key}
+          call(url,headers)
+          boundary=uuid.uuid4().hex
+          body=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"environment\"\r\n\r\n"+json.dumps({"GITHUB_RECOVERY_TOKEN":token})+"\r\n--"+boundary+"--\r\n").encode()
+          status,_=call(url+"/deployments",{**headers,"Content-Type":"multipart/form-data; boundary="+boundary},body)
+          print("Neon deployment accepted: HTTP",status)
+          PY
