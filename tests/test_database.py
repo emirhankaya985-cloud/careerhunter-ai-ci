@@ -254,3 +254,45 @@ def test_postgresql_round_trip():
     assert repo.upsert_jobs([job("postgres-round-trip")]) == 0
     assert repo.list_jobs()[0].job_id == "postgres-round-trip"
 
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_hourly_scan_gate_excludes_overlap_and_completed_hour():
+    from careerhunter.orchestrator import postgres_scan_gate
+
+    repo = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
+    other = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
+    repo.clear_all()
+    hour = utc_now().replace(minute=0, second=0, microsecond=0)
+    now = hour + timedelta(minutes=25)
+    with postgres_scan_gate(repo, now) as allowed:
+        assert allowed
+        with postgres_scan_gate(other, now) as duplicate:
+            assert not duplicate
+        repo.record_run(RunStats(slot="jobs", started_at=hour + timedelta(minutes=21),
+                                 finished_at=now, status="success"))
+    with postgres_scan_gate(other, now) as duplicate:
+        assert not duplicate
+    with postgres_scan_gate(other, now + timedelta(hours=1)) as next_hour:
+        assert next_hour
+    repo.engine.dispose()
+    other.engine.dispose()
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_hourly_scan_gate_allows_retry_after_failure_and_cross_hour_receipt():
+    from careerhunter.orchestrator import postgres_scan_gate
+
+    repo = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
+    repo.clear_all()
+    hour = utc_now().replace(minute=0, second=0, microsecond=0)
+    now = hour + timedelta(minutes=25)
+    repo.record_run(RunStats(slot="jobs", started_at=hour,
+                             finished_at=hour + timedelta(minutes=5), status="failed"))
+    with postgres_scan_gate(repo, now) as retry:
+        assert retry
+    repo.record_run(RunStats(slot="jobs", started_at=hour - timedelta(minutes=2),
+                             finished_at=hour + timedelta(minutes=2), status="success"))
+    with postgres_scan_gate(repo, now) as duplicate:
+        assert not duplicate
+    repo.engine.dispose()
