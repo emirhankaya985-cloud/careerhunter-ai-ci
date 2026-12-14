@@ -293,6 +293,6 @@ def test_postgresql_hourly_scan_gate_allows_retry_after_failure_and_cross_hour_r
         assert retry
     repo.record_run(RunStats(slot="jobs", started_at=hour - timedelta(minutes=2),
                              finished_at=hour + timedelta(minutes=2), status="success"))
-    with postgres_scan_gate(repo, now) as duplicate:
-        assert not duplicate
+    with postgres_scan_gate(repo, now) as new_hour:
+        assert new_hour
     repo.engine.dispose()

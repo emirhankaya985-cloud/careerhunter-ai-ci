@@ -210,13 +210,13 @@ def test_unbound_or_regular_push_cannot_access_workflow_history(backstop, expect
 
 
 @pytest.mark.parametrize(("created_at", "updated_at", "conclusion", "expected"), [
-    ("05:59:30", "06:02:09", "success", "healthy"),
+    ("05:59:30", "06:02:09", "success", "dispatch"),
     ("05:40:00", "05:58:00", "success", "dispatch"),
     ("05:59:30", "06:02:09", "failure", "dispatch"),
     ("05:59:30", "06:30:00", "success", "dispatch"),
     ("05:59:30", "invalid", "success", "dispatch"),
 ])
-def test_guard_accounts_for_success_that_crossed_utc_hour(created_at, updated_at,
+def test_guard_does_not_count_previous_hour_scan_as_current(created_at, updated_at,
                                                            conclusion, expected):
     now = datetime(2026, 12, 13, 6, 10, tzinfo=timezone.utc)
     history = [scan(conclusion=conclusion) | {
