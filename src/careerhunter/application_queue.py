@@ -82,6 +82,11 @@ def queue_rows(repo, history, active, now):
             queue_text += " " + job.employment_type
         if INTERNSHIP.search(queue_text):
             continue
+        if job and ((job.match_score or 0) < MINIMUM or job.status == "closed"):
+            continue
+        if job:
+            # Refresh only the displayed score, never overwrite owner history.
+            item = item.model_copy(update={"fit_score": job.match_score})
         is_live = bool(job and item.opportunity_id in live_ids and eligible(job, now))
         result.append({"item": item, "job": job, "ready": is_live})
     return sorted(result, key=lambda row: (not row["ready"], -(row["item"].fit_score or 0),
