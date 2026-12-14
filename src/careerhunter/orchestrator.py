@@ -42,7 +42,7 @@ def postgres_scan_gate(repo, now):
         complete = connection.execute(text("""
             SELECT EXISTS (
                 SELECT 1 FROM runs WHERE slot = 'jobs' AND status = 'success'
-                AND CAST(finished_at AS timestamptz) >= :hour
+                AND CAST(started_at AS timestamptz) >= :hour
                 AND CAST(finished_at AS timestamptz) <= :now
             )
         """), {"hour": hour, "now": now}).scalar_one()
