@@ -46,7 +46,7 @@ jobs:
         run: python -m careerhunter run --slot jobs
       # No Gmail in this collector. Delivery requires approval of each draft.
       - name: Notify owner of new strong matches on Telegram
-        if: ${{ github.event_name == 'schedule' && steps.scan.outcome == 'success' }}
+        if: ${{ github.event_name == 'schedule' && steps.scan.outcome == 'success' && steps.scan.outputs.collected == 'true' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

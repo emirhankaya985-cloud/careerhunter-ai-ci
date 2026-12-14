@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from sqlalchemy import text
 
 from .agents.job_hunter import SOURCE_CLASSES
 from .automatic_outreach import run_auto_outreach
@@ -22,6 +25,30 @@ from .llm.provider import create_provider
 from .reporting.daily import render_jobs, write_report
 
 
+@contextmanager
+def postgres_scan_gate(repo, now):
+    """One shared, transaction-scoped lock and one successful scan per UTC hour."""
+    hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    with repo.engine.begin() as connection:
+        # A bounded lock transaction spans the scan and its durable receipt.
+        # The transaction-scoped advisory lock also works with transaction pooling.
+        connection.execute(text("SET LOCAL idle_in_transaction_session_timeout = '40min'"))
+        acquired = connection.execute(
+            text("SELECT pg_try_advisory_xact_lock(1431811304, 21)")
+        ).scalar_one()
+        if not acquired:
+            yield False
+            return
+        complete = connection.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM runs WHERE slot = 'jobs' AND status = 'success'
+                AND CAST(finished_at AS timestamptz) >= :hour
+                AND CAST(finished_at AS timestamptz) <= :now
+            )
+        """), {"hour": hour, "now": now}).scalar_one()
+        yield not complete
+
+
 class Orchestrator:
     def __init__(self, db_path: Path | None = None, repo: DatabaseRepository | None = None):
         default_path = db_path or os.getenv(
@@ -32,19 +59,32 @@ class Orchestrator:
     def run(self, slot: str, dry_run: bool = False) -> tuple[RunStats, Path | None]:
         stats = RunStats(slot=slot, started_at=utc_now())
         report_path = None
-        try:
-            if slot != "jobs":
-                raise ValueError("CareerHunter supports job and internship scanning only")
-            stats, report_path = self._jobs(stats, dry_run)
-            stats.status = "success"
-        except Exception as exc:
-            stats.status = "failed"
-            stats.error = f"{type(exc).__name__}: {exc}"
-            raise
-        finally:
-            stats.finished_at = utc_now()
-            if not dry_run:
-                self.repo.record_run(stats)
+        gate = (
+            postgres_scan_gate(self.repo, stats.started_at)
+            if slot == "jobs" and not dry_run
+            and isinstance(self.repo, DatabaseRepository)
+            and self.repo.engine.dialect.name == "postgresql"
+            else nullcontext(True)
+        )
+        with gate as allowed:
+            if not allowed:
+                # Do not create a false success receipt or repeat source requests.
+                stats.status = "skipped"
+                stats.finished_at = utc_now()
+                return stats, None
+            try:
+                if slot != "jobs":
+                    raise ValueError("CareerHunter supports job and internship scanning only")
+                stats, report_path = self._jobs(stats, dry_run)
+                stats.status = "success"
+            except Exception as exc:
+                stats.status = "failed"
+                stats.error = f"{type(exc).__name__}: {exc}"
+                raise
+            finally:
+                stats.finished_at = utc_now()
+                if not dry_run:
+                    self.repo.record_run(stats)
         return stats, report_path
 
     def _jobs(self, stats: RunStats, dry_run: bool) -> tuple[RunStats, Path]:

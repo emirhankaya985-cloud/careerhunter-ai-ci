@@ -45,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"status={stats.status} processed={stats.jobs_processed} new={stats.jobs_new} "
                 f"llm_calls={stats.llm_calls} llm_tokens={stats.llm_tokens} report={report}"
             )
+            output = os.getenv("GITHUB_OUTPUT")
+            if output:
+                with open(output, "a", encoding="utf-8") as file:
+                    print("collected=" + ("true" if stats.status == "success" else "false"), file=file)
             return 0
         except Exception as exc:
             print(f"run failed: {type(exc).__name__}: {exc}", file=sys.stderr)
