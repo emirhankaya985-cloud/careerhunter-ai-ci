@@ -23,6 +23,52 @@ def test_dedup_and_close(tmp_path):
     assert repo.list_jobs(active_only=False)[0].status == "closed"
 
 
+def test_closure_reads_payload_only_for_missing_jobs(tmp_path):
+    repo = SQLiteRepository(tmp_path / "closure-egress.db")
+    repo.upsert_jobs([
+        job("keep").model_copy(update={"description": "large description" * 1000}),
+        job("close"),
+        job("other-company").model_copy(update={"company": "Other"}),
+        job("other-source").model_copy(update={"source": "lever"}),
+    ])
+    selects = []
+
+    def record_selects(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append((statement.lower(), parameters))
+
+    event.listen(repo.engine, "before_cursor_execute", record_selects)
+    try:
+        assert repo.mark_closed("greenhouse", "Acme", {"keep", "close"}) == 0
+        assert len(selects) == 1
+        assert "payload" not in selects[0][0]
+        selects.clear()
+        assert repo.mark_closed("greenhouse", "Acme", {"keep"}) == 1
+        payload_selects = [entry for entry in selects if "payload" in entry[0]]
+        assert len(payload_selects) == 1
+        assert "close" in payload_selects[0][1]
+        assert "keep" not in payload_selects[0][1]
+    finally:
+        event.remove(repo.engine, "before_cursor_execute", record_selects)
+    assert repo.get_job("greenhouse", "close").status == "closed"
+    assert repo.get_job("greenhouse", "keep").status != "closed"
+    assert repo.get_job("greenhouse", "other-company").status != "closed"
+    assert repo.get_job("lever", "other-source").status != "closed"
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_closure_reads_payload_only_for_missing_jobs():
+    repo = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
+    company = "Closure Egress Integration"
+    keep = job("postgres-closure-keep").model_copy(update={"company": company})
+    close = job("postgres-closure-close").model_copy(update={"company": company})
+    repo.upsert_jobs([keep, close])
+    assert repo.mark_closed("greenhouse", company, {keep.job_id, close.job_id}) == 0
+    assert repo.mark_closed("greenhouse", company, {keep.job_id}) == 1
+    assert repo.get_job("greenhouse", keep.job_id).status != "closed"
+    assert repo.get_job("greenhouse", close.job_id).status == "closed"
+
+
 def test_recent_new_jobs_use_source_and_job_id_key(tmp_path):
     repo = SQLiteRepository(tmp_path / "recent.db")
     first = job("same")

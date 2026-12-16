@@ -297,18 +297,33 @@ class DatabaseRepository:
     def mark_closed(self, source: str, company: str, seen_ids: set[str]) -> int:
         """Close missing jobs only after the caller completed a successful source scan."""
         with self.engine.begin() as connection:
-            rows = connection.execute(select(jobs.c.job_id, jobs.c.payload).where(
-                jobs.c.source == source, jobs.c.company == company, jobs.c.closed_at.is_(None)
-            )).mappings().all()
-            missing = [row for row in rows if row["job_id"] not in seen_ids]
+            scope = (
+                jobs.c.source == source, jobs.c.company == company,
+                jobs.c.closed_at.is_(None),
+            )
+            # Most jobs are unchanged. Read only IDs, then fetch JSON payloads
+            # for actual closures; descriptions need not cross the DB network
+            # every hour. Bounded batches also respect SQLite's bind limit.
+            active_ids = connection.execute(
+                select(jobs.c.job_id).where(*scope)
+            ).scalars().all()
+            missing = [job_id for job_id in active_ids if job_id not in seen_ids]
             now = utc_now().isoformat()
-            for row in missing:
-                payload = json.loads(row["payload"])
-                payload["status"] = "closed"
-                connection.execute(update(jobs).where(
-                    jobs.c.source == source, jobs.c.job_id == row["job_id"]
-                ).values(status="closed", closed_at=now, payload=json.dumps(payload)))
-            return len(missing)
+            closed = 0
+            for start in range(0, len(missing), 100):
+                batch = missing[start:start + 100]
+                rows = connection.execute(
+                    select(jobs.c.job_id, jobs.c.payload)
+                    .where(*scope, jobs.c.job_id.in_(batch))
+                ).mappings().all()
+                for row in rows:
+                    payload = json.loads(row["payload"])
+                    payload["status"] = "closed"
+                    result = connection.execute(update(jobs).where(
+                        *scope, jobs.c.job_id == row["job_id"]
+                    ).values(status="closed", closed_at=now, payload=json.dumps(payload)))
+                    closed += result.rowcount or 0
+            return closed
 
     def quarantine_legacy_board_mismatch(self, company: str) -> int:
         """Soft-close only old ATS rows proven to belong to a *different* company.
