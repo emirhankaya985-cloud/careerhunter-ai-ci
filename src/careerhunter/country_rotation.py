@@ -52,7 +52,7 @@ COUNTRIES = {
     'MT': ('Malta', 'Valletta'),
     'RO': ('Romania', 'Bucharest', 'Cluj-Napoca'),
     'SK': ('Slovakia', 'Bratislava'),
-    'CN': ('China', 'People’s Republic of China', 'Beijing', 'Shanghai', 'Shenzhen', 'Hangzhou'),
+    'CN': ('China', 'PRC', 'People’s Republic of China', 'Beijing', 'Shanghai', 'Shenzhen', 'Hangzhou'),
     'SA': ('Saudi Arabia', 'Riyadh'),
     'QA': ('Qatar', 'Doha'),
     'TR': ('Türkiye', 'Turkey', 'Istanbul', 'İstanbul', 'Ankara'),
@@ -111,7 +111,7 @@ def location_countries(location: str) -> set[str]:
         result.update({'DK', 'NO', 'SE'})
     if re.search(r'(?<!\w)(?:nordics|nordic countries)(?!\w)', text):
         result.update(NORDIC_COUNTRIES)
-    if re.search(r'(?<!\w)(?:europe remote|remote europe|remote in europe|european remote)(?!\w)', text):
+    if re.search(r'(?<!\w)(?:remote\s*(?:[-–—:/]\s*|in\s+)?europe|europe remote|european remote)(?!\w)', text):
         result.update(EUROPE_REMOTE_COUNTRIES)
     return result
 
@@ -136,6 +136,6 @@ def rotation_report(jobs, at: datetime) -> str:
         lines.append(f'| {COUNTRIES[code][0]} | {len(found)} | {len(relevant)} |')
     lines += ['\nSıfır sonuç: bu koşumdaki kaynaklarda doğrulanmış ülke konumu yok; '
               'ülkenin iş piyasası tamamen tarandı anlamına gelmez.',
-              'Remote/EMEA gibi belirsiz konumlar ülkelere dağıtılmaz. '
+              'Açık EU, Avrupa ve Nordik bölge kapsamı ilgili hedeflere eşlenir; EMEA ve çıplak “remote” belirsiz kalır. '
               'Profil puanı; vize, sponsorluk, ücret veya başvuru uygunluğu kanıtı değildir.']
     return '\n'.join(lines) + '\n'
