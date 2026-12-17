@@ -44,6 +44,15 @@ COUNTRIES = {
     'IT': ('Italy', 'Milan', 'Rome'),
     'IS': ('Iceland', 'Reykjavik'),
     'SI': ('Slovenia', 'Ljubljana'),
+    'BG': ('Bulgaria', 'Sofia'),
+    'HR': ('Croatia', 'Zagreb'),
+    'CY': ('Cyprus', 'Nicosia'),
+    'GR': ('Greece', 'Athens', 'Thessaloniki'),
+    'HU': ('Hungary', 'Budapest'),
+    'MT': ('Malta', 'Valletta'),
+    'RO': ('Romania', 'Bucharest', 'Cluj-Napoca'),
+    'SK': ('Slovakia', 'Bratislava'),
+    'CN': ('China', 'People’s Republic of China', 'Beijing', 'Shanghai', 'Shenzhen', 'Hangzhou'),
     'SA': ('Saudi Arabia', 'Riyadh'),
     'QA': ('Qatar', 'Doha'),
     'TR': ('Türkiye', 'Turkey', 'Istanbul', 'İstanbul', 'Ankara'),
@@ -79,20 +88,45 @@ def discovery_companies(at: datetime) -> list[dict]:
             for i in range(2)]
 
 
+EU_COUNTRIES = frozenset({
+    'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE',
+    'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT',
+    'RO', 'SK', 'SI', 'ES', 'SE',
+})
+NORDIC_COUNTRIES = frozenset({'DK', 'FI', 'IS', 'NO', 'SE'})
+EUROPE_REMOTE_COUNTRIES = EU_COUNTRIES | frozenset({'GB', 'CH', 'IS', 'NO'})
+
+
 def location_countries(location: str) -> set[str]:
     text = location.casefold().replace('i\u0307', 'i')
-    return {code for code, aliases in COUNTRIES.items() if any(
+    result = {code for code, aliases in COUNTRIES.items() if any(
         re.search(r'(?<!\w)' + re.escape(alias.casefold()) + r'(?!\w)', text)
         for alias in aliases)}
+
+    # Explicit regional remote scopes describe eligible market regions, not
+    # verified work authorization. Keep EMEA and bare "remote" unassigned.
+    if re.search(r'(?<!\w)(?:eu|european union)(?!\w)', text):
+        result.update(EU_COUNTRIES)
+    if re.search(r'(?<!\w)(?:scandinavia)(?!\w)', text):
+        result.update({'DK', 'NO', 'SE'})
+    if re.search(r'(?<!\w)(?:nordics|nordic countries)(?!\w)', text):
+        result.update(NORDIC_COUNTRIES)
+    if re.search(r'(?<!\w)(?:europe remote|remote europe|remote in europe|european remote)(?!\w)', text):
+        result.update(EUROPE_REMOTE_COUNTRIES)
+    return result
 
 
 def rotation_report(jobs, at: datetime) -> str:
     batch = country_batch(at)
     stamp = at.astimezone(ZoneInfo('Europe/Istanbul')).strftime('%Y-%m-%d %H:%M')
+    rotating_count = len(COUNTRIES) - len(FIXED)
+    coverage_hours = (rotating_count + 2) // 3
     lines = [f'\n## Ülke odağı — {stamp} TRT',
-             '\nABD, Almanya ve İngiltere sabit; diğer 33 ülke üçerli döner.',
-             '36 hedefin tamamı en geç 11 saatlik kesintisiz döngüde yer alır.',
-             'Saatler hedef zamandır; GitHub Actions gecikebilir.',
+             '\nABD, Almanya ve İngiltere sabit; diğer hedef ülkeler üçerli döner.',
+             f'{len(COUNTRIES)} ülke ve açık bölgesel uzaktan çalışma kapsamı; '
+             f'kesintisiz döngüde yaklaşık {coverage_hours} saatte hedeflenir.',
+             'Bu süre kaynakların erişilebilir olduğu ideal döngüdür; '
+             'GitHub Actions gecikmesi ve kaynak hataları ülke taramasını etkiler.',
              '\n| Ülke | Konumu eşleşen ilan | Profil puanı ≥65, kıdemli değil |',
              '|---|---:|---:|']
     for code in batch:
