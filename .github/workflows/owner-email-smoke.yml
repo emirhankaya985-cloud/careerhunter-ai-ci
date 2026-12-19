@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 5
     env:
       CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
+      GMAIL_WEBHOOK_URL: ${{ secrets.GMAIL_WEBHOOK_URL }}
+      GMAIL_WEBHOOK_TOKEN: ${{ secrets.GMAIL_WEBHOOK_TOKEN }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
       GMAIL_APP_PASSWORD_2: ${{ secrets.GMAIL_APP_PASSWORD_2 }}
       GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
@@ -27,9 +29,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Send one owner-only email test (SMTP App Password 1 or 2)
+      - name: Send one owner-only email test (HTTPS Webhook preferred)
         run: |
-          if [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ] && { [ -n "$GMAIL_APP_PASSWORD" ] || [ -n "$GMAIL_APP_PASSWORD_2" ]; }; then
+          if [ -n "$GMAIL_WEBHOOK_URL" ] && [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ]; then
+            python - <<'PY'
+          import json, os, urllib.request
+          url = os.environ["GMAIL_WEBHOOK_URL"].strip()
+          token = os.environ.get("GMAIL_WEBHOOK_TOKEN", "").strip()
+          to_addr = os.environ["CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT"].strip()
+          payload = json.dumps({
+              "token": token,
+              "to": to_addr,
+              "subject": "[CareerHunter AI] Canli HTTPS Mail Testi Basarili",
+              "body": "CareerHunter AI Google Apps Script HTTPS mail hatti canli dogrulandi."
+          }).encode("utf-8")
+          req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              body = resp.read().decode("utf-8", errors="ignore")
+              print("WEBHOOK_STATUS:", resp.status, body[:120])
+              if resp.status >= 400:
+                  raise SystemExit(1)
+          print("HTTPS_OWNER_SMOKE_SENT_OK")
+          PY
+          elif [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ] && { [ -n "$GMAIL_APP_PASSWORD" ] || [ -n "$GMAIL_APP_PASSWORD_2" ]; }; then
             python - <<'PY'
           import os, smtplib
           from email.message import EmailMessage
