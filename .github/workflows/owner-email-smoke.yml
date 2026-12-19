@@ -18,6 +18,7 @@ jobs:
     env:
       CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      GMAIL_APP_PASSWORD_2: ${{ secrets.GMAIL_APP_PASSWORD_2 }}
       GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
       GMAIL_SEND_CLIENT_SECRET: ${{ secrets.GMAIL_SEND_CLIENT_SECRET }}
       GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
@@ -26,23 +27,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Send one owner-only email test (SMTP App Password preferred)
+      - name: Send one owner-only email test (SMTP App Password 1 or 2)
         run: |
-          if [ -n "$GMAIL_APP_PASSWORD" ] && [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ]; then
+          if [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ] && { [ -n "$GMAIL_APP_PASSWORD" ] || [ -n "$GMAIL_APP_PASSWORD_2" ]; }; then
             python - <<'PY'
           import os, smtplib
           from email.message import EmailMessage
           sender = os.environ["CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT"].strip()
-          pw = os.environ["GMAIL_APP_PASSWORD"].strip()
+          candidates = [
+              ("GMAIL_APP_PASSWORD", os.environ.get("GMAIL_APP_PASSWORD", "").strip()),
+              ("GMAIL_APP_PASSWORD_2", os.environ.get("GMAIL_APP_PASSWORD_2", "").strip()),
+          ]
           msg = EmailMessage()
           msg["From"] = sender
           msg["To"] = sender
           msg["Subject"] = "[CareerHunter AI] Canli SMTP Mail Testi Basarili"
           msg.set_content("CareerHunter AI Gmail App Password SMTP mail hatti canli dogrulandi.")
-          with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
-              s.login(sender, pw)
-              s.send_message(msg)
-          print("SMTP_OWNER_SMOKE_SENT_OK")
+          last_err = None
+          for name, pw in candidates:
+              if not pw:
+                  continue
+              try:
+                  with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+                      s.login(sender, pw)
+                      s.send_message(msg)
+                  print(f"SMTP_OWNER_SMOKE_SENT_OK using {name}")
+                  raise SystemExit(0)
+              except Exception as e:
+                  print(f"Auth failed with {name}: {type(e).__name__}")
+                  last_err = e
+          raise last_err or RuntimeError("No valid App Password")
           PY
           else
             pip install -e .
