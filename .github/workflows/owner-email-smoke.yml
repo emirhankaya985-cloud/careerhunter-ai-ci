@@ -44,17 +44,21 @@ jobs:
           msg["Subject"] = "[CareerHunter AI] Canli SMTP Mail Testi Basarili"
           msg.set_content("CareerHunter AI Gmail App Password SMTP mail hatti canli dogrulandi.")
           last_err = None
-          for name, pw in candidates:
+          for name, raw_pw in candidates:
+              pw = "".join(raw_pw.split())
               if not pw:
                   continue
               try:
-                  with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+                  with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as s:
+                      s.ehlo()
+                      s.starttls()
+                      s.ehlo()
                       s.login(sender, pw)
                       s.send_message(msg)
-                  print(f"SMTP_OWNER_SMOKE_SENT_OK using {name}")
+                  print(f"SMTP_OWNER_SMOKE_SENT_OK using {name} (port 587)")
                   raise SystemExit(0)
               except Exception as e:
-                  print(f"Auth failed with {name}: {type(e).__name__}")
+                  print(f"Auth failed with {name}: {type(e).__name__}: {str(e)[:80]}")
                   last_err = e
           raise last_err or RuntimeError("No valid App Password")
           PY
