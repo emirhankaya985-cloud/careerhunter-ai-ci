@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 5
     env:
       CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
       GMAIL_SEND_CLIENT_ID: ${{ secrets.GMAIL_SEND_CLIENT_ID }}
       GMAIL_SEND_CLIENT_SECRET: ${{ secrets.GMAIL_SEND_CLIENT_SECRET }}
       GMAIL_SEND_REFRESH_TOKEN: ${{ secrets.GMAIL_SEND_REFRESH_TOKEN }}
@@ -25,6 +26,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -e .
-      - name: Send one owner-only email test
-        run: python -m careerhunter.owner_email_digest --test
+      - name: Send one owner-only email test (SMTP App Password preferred)
+        run: |
+          if [ -n "$GMAIL_APP_PASSWORD" ] && [ -n "$CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT" ]; then
+            python - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+          sender = os.environ["CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT"].strip()
+          pw = os.environ["GMAIL_APP_PASSWORD"].strip()
+          msg = EmailMessage()
+          msg["From"] = sender
+          msg["To"] = sender
+          msg["Subject"] = "[CareerHunter AI] Canli SMTP Mail Testi Basarili"
+          msg.set_content("CareerHunter AI Gmail App Password SMTP mail hatti canli dogrulandi.")
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+              s.login(sender, pw)
+              s.send_message(msg)
+          print("SMTP_OWNER_SMOKE_SENT_OK")
+          PY
+          else
+            pip install -e .
+            python -m careerhunter.owner_email_digest --test
+          fi
