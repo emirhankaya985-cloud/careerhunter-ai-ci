@@ -138,9 +138,24 @@ class Orchestrator:
             raise RuntimeError('No ATS job sources configured; refusing empty success')
         if successful == 0:
             raise RuntimeError(f'All {attempted} ATS job sources failed; refusing false success')
+        # Discovery is partial. Never infer closures or rescue an all-ATS failure.
+        if not dry_run and os.getenv("GITHUB_EVENT_NAME") == "schedule" and os.getenv("GITHUB_ACTIONS") == "true":
+            from .unemployment_center import discover
+            try:
+                extra, metrics = discover(companies, jobs, stats.started_at.hour)
+                scored = [matcher.score(attest_collected(j)) for j in extra]
+                added = self.repo.upsert_jobs(scored) if scored else 0
+                stats.jobs_new += added
+                jobs.extend(scored)
+                print(f"Unemployment Center: {metrics}, new={added}")
+                if metrics["failures"]:
+                    errors.append("Unemployment Center: partial discovery")
+            except Exception as exc:
+                print(f"Unemployment Center: failed ({type(exc).__name__})")
+                errors.append("Unemployment Center: discovery failed")
         stats.jobs_processed = len(jobs)
         if errors:
-            stats.error = f'{len(errors)}/{attempted} ATS sources failed (partial result): ' + '; '.join(errors)
+            stats.error = f'{len(errors)} source errors (partial result): ' + '; '.join(errors)
         if not dry_run:
             for signal in build_company_signals(jobs):
                 self.repo.upsert_company_signal(signal)
