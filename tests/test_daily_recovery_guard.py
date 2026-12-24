@@ -224,3 +224,52 @@ def test_guard_does_not_count_previous_hour_scan_as_current(created_at, updated_
         "updated_at": "2026-12-13T" + updated_at + "Z",
     }]
     assert decision(history, now) == expected
+
+
+@pytest.mark.parametrize("minute", [1, 20, 21, 44])
+def test_delayed_scheduled_guard_cannot_dispatch_before_recovery_window(minute):
+    # A previous-hour :45/:55 tick may arrive just after the :57 Neon scan
+    # completes in the new UTC hour. Never race the new hour's :21 primary.
+    actual = datetime(2026, 12, 24, 12, minute, tzinfo=timezone.utc)
+    calls = []
+
+    def fetch(url, token, body=None):
+        calls.append(body)
+        return {"workflow_runs": []} if body is None else None
+
+    result = run(token="fixture", repo=REPOSITORY, ref="refs/heads/main",
+                 event="schedule", now=actual, fetch=fetch)
+    assert result == "before_recovery_window"
+    assert calls == []
+
+
+@pytest.mark.parametrize("minute", [45, 55, 57, 59])
+def test_scheduled_guard_retains_late_window_recovery(minute):
+    actual = datetime(2026, 12, 24, 12, minute, tzinfo=timezone.utc)
+    calls = []
+
+    def fetch(url, token, body=None):
+        calls.append(body)
+        return {"workflow_runs": []} if body is None else None
+
+    assert run(token="fixture", repo=REPOSITORY, ref="refs/heads/main",
+               event="schedule", now=actual, fetch=fetch) == "recovery_dispatched"
+    assert sum(body is not None for body in calls) == 1
+
+
+@pytest.mark.parametrize(("event", "backstop"), [
+    ("workflow_dispatch", False),
+    ("schedule", True),
+])
+def test_early_window_gate_preserves_explicit_guard_and_e2e_backstop(event, backstop):
+    actual = datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc)
+    calls = []
+
+    def fetch(url, token, body=None):
+        calls.append(body)
+        return {"workflow_runs": []} if body is None else None
+
+    assert run(token="fixture", repo=REPOSITORY, ref="refs/heads/main",
+               event=event, now=actual, fetch=fetch,
+               backstop=backstop) == "recovery_dispatched"
+    assert sum(body is not None for body in calls) == 1
