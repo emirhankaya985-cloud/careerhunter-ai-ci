@@ -147,7 +147,13 @@ def run(*, token: str, repo: str, ref: str, event: str,
             raise RuntimeError("Cannot verify the current production commit")
         if current["sha"] != expected_sha:
             return "superseded_release"
-    now = now or datetime.now(timezone.utc)
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    # GitHub can deliver a previous hour's :45/:55 guard after midnight/hour rollover.
+    # It must not race the new hour's :21 primary or the independent recovery.
+    # Keep the regular scheduled guard inside its existing :45–:59 window.
+    # The daily E2E backstop and explicitly triggered guard retain their own policy.
+    if event == "schedule" and not backstop and now.minute < 45:
+        return "before_recovery_window"
     regular = _history(WORKFLOW, token, fetch)
     choice = (backstop_decision(regular, _history(PROOF_WORKFLOW, token, fetch), now, token, fetch)
               if backstop else decision(regular, now))
