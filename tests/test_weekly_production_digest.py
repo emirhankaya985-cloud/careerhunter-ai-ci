@@ -34,15 +34,15 @@ def test_report_prefers_successful_recovery_and_counts_one_day_once():
         3: "PASS: Collected 120 job rows; 2 newly stored.",
     }, NOW)
     assert "Başarılı gün: <b>2/7</b>" in message
-    assert "kaydedilen ilan toplamı: <b>45</b>" in message
-    assert "İşlenen ilan satırı toplamı: <b>2104</b>" in message
+    assert "ilk kez kaydedilen ilan: <b>45</b>" in message
+    assert "Saatlik taramalarda işlenen ilan satırı: <b>2104</b>" in message
     assert "Atlama: <b>5</b>" in message
 
 
 def test_missing_logs_are_never_reported_as_zero_jobs():
     message = weekly.build_message([run()], {}, NOW)
     assert "DOĞRULANAMADI" in message
-    assert "loglardan doğrulanamadı" in message
+    assert "sayacı logu erişilemedi" in message
     assert "kaydedilen ilan toplamı" not in message
 
 

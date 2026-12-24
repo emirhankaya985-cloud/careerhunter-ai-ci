@@ -87,6 +87,28 @@ def choose_days(records: list[dict], now: datetime) -> tuple[list[dict | None], 
     return daily, [d.isoformat() for d in dates]
 
 
+def choose_hours(records: list[dict], now: datetime) -> tuple[list[dict | None], list[datetime]]:
+    """Choose one evidence row per expected hourly scan slot over the last 168 hours."""
+    end = now.astimezone(TZ_TR).replace(minute=0, second=0, microsecond=0)
+    buckets = [end - timedelta(hours=167-i) for i in range(168)]
+    hourly: list[dict | None] = []
+    for bucket in buckets:
+        candidates = [
+            row for row in records
+            if isinstance(row, dict) and row.get("head_branch") == "main"
+            and row.get("event") in {"schedule", "workflow_dispatch"}
+            and (ts := _timestamp(row.get("created_at"))) is not None
+            and ts.replace(minute=0, second=0, microsecond=0) == bucket
+        ]
+        successful = [row for row in candidates if
+                      row.get("status") == "completed" and row.get("conclusion") == "success"]
+        ranked = successful or candidates
+        ranked.sort(key=lambda row: _timestamp(row.get("created_at")) or
+                    datetime.min.replace(tzinfo=TZ_TR), reverse=True)
+        hourly.append(ranked[0] if ranked else None)
+    return hourly, buckets
+
+
 def counters(log: str) -> tuple[int, int] | None:
     found = COUNT_RE.findall(log)
     if not found:
@@ -96,48 +118,92 @@ def counters(log: str) -> tuple[int, int] | None:
 
 
 def build_message(records: list[dict], logs_by_run: dict[int, str], now: datetime) -> str:
-    chosen, days = choose_days(records, now)
-    succeeded = sum(bool(r and r.get("conclusion") == "success" and
-                         r.get("status") == "completed") for r in chosen)
-    running = sum(bool(r and r.get("status") != "completed") for r in chosen)
-    failed = sum(bool(r and r.get("status") == "completed" and
-                      r.get("conclusion") != "success") for r in chosen)
-    missed = sum(r is None for r in chosen)
-    known = [counters(logs_by_run.get(int(r["id"]), "")) for r in chosen if r and
-             r.get("conclusion") == "success" and r.get("status") == "completed"]
-    valid = [v for v in known if v is not None]
-    unknown = len(known) - len(valid)
+    chosen_days, days = choose_days(records, now)
+    succeeded_days = sum(bool(r and r.get("conclusion") == "success" and
+                               r.get("status") == "completed") for r in chosen_days)
+    running_days = sum(bool(r and r.get("status") != "completed") for r in chosen_days)
+    failed_days = sum(bool(r and r.get("status") == "completed" and
+                           r.get("conclusion") != "success") for r in chosen_days)
+    missed_days = sum(r is None for r in chosen_days)
+
+    chosen_hours, _ = choose_hours(records, now)
+    succeeded_hours = sum(bool(r and r.get("conclusion") == "success" and
+                               r.get("status") == "completed") for r in chosen_hours)
+    running_hours = sum(bool(r and r.get("status") != "completed") for r in chosen_hours)
+    failed_hours = sum(bool(r and r.get("status") == "completed" and
+                           r.get("conclusion") != "success") for r in chosen_hours)
+    missed_hours = sum(r is None for r in chosen_hours)
+
+    cutoff = now.astimezone(TZ_TR) - timedelta(days=7)
+    successful_runs = [
+        row for row in records if isinstance(row, dict)
+        and row.get("head_branch") == "main"
+        and row.get("event") in {"schedule", "workflow_dispatch"}
+        and row.get("status") == "completed" and row.get("conclusion") == "success"
+        and (ts := _timestamp(row.get("created_at"))) is not None and ts >= cutoff
+    ]
+    verified = [
+        value for row in successful_runs
+        if (value := counters(logs_by_run.get(int(row["id"]), ""))) is not None
+    ]
+    unknown = len(successful_runs) - len(verified)
     lines = [
         "📊 <b>CareerHunter AI | 7 Günlük Otomasyon Raporu</b>",
         f"📅 {days[0]} — {days[-1]} (TRT)",
-        f"✅ Başarılı gün: <b>{succeeded}/7</b>",
-        f"❌ Başarısız: <b>{failed}</b> · 🕗 Sürüyor: <b>{running}</b> · ⏭️ Atlama: <b>{missed}</b>",
+        f"✅ Başarılı gün: <b>{succeeded_days}/7</b>",
+        f"❌ Başarısız: <b>{failed_days}</b> · 🕗 Sürüyor: <b>{running_days}</b> · ⏭️ Atlama: <b>{missed_days}</b>",
+        f"🕐 Saatlik tarama kapsamı: <b>{succeeded_hours}/168</b> başarılı saat · "
+        f"{failed_hours} başarısız · {running_hours} sürüyor · {missed_hours} boş saat",
     ]
-    if valid:
+    if verified:
         lines.extend([
-            f"🆕 Günlük taramada yeni kaydedilen ilan toplamı: <b>{sum(v[1] for v in valid)}</b>",
-            f"🔎 İşlenen ilan satırı toplamı: <b>{sum(v[0] for v in valid)}</b>",
-            f"🧾 İlan sayaçları doğrulanan gün: <b>{len(valid)}/{succeeded}</b>",
+            f"🆕 Son 7 günde ilk kez kaydedilen ilan: <b>{sum(value[1] for value in verified)}</b>",
+            f"🔎 Saatlik taramalarda işlenen ilan satırı: <b>{sum(value[0] for value in verified)}</b>",
+            f"🧾 Sayaçları doğrulanan tarama: <b>{len(verified)}/{len(successful_runs)}</b>",
         ])
+        if unknown or missed_hours or failed_hours or running_hours:
+            lines.append("⚠️ İlk kayıt toplamı erişilebilen sayaçlara göre alt sınırdır; "
+                         "eksik saatler ve loglar toplamı artırabilir.")
+        else:
+            lines.append("✅ 168 saatlik pencerenin tüm başarılı tarama sayaçları doğrulandı.")
     else:
-        lines.append("🧾 Yeni ilan / işlenen satır toplamı: <b>DOĞRULANAMADI</b>")
+        lines.append("🧾 Haftalık ilan sayaçları: <b>DOĞRULANAMADI</b>")
     if unknown:
-        lines.append(f"⚠️ {unknown} başarılı günün satır sayısı loglardan doğrulanamadı.")
-    if missed or failed or running:
-        lines.append("⚠️ Bir veya daha fazla günlük tarama kanıtı eksik / başarısız.")
+        lines.append(f"⚠️ {unknown} başarılı taramanın sayaç logu erişilemedi.")
+    if missed_hours or failed_hours or running_hours:
+        lines.append("⚠️ Saatlik tarama kanıtlarında boş, başarısız veya devam eden saatler var.")
     lines.append("🔒 Kişisel CV ve kişi verisi GitHub raporuna aktarılmaz.")
     return "\n".join(lines)
 
 
+
+
 def _run_stats(token: str, now: datetime) -> tuple[list[dict], dict[int, str]]:
-    payload = _api(BASE + RUNS_PATH, token)
-    if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
-        raise RuntimeError("GitHub daily workflow history unavailable")
-    records = payload["workflow_runs"]
-    chosen, _ = choose_days(records, now)
+    cutoff = now.astimezone(TZ_TR) - timedelta(days=7)
+    records: list[dict] = []
+    # GitHub returns at most 100 runs/page. The hourly workflow creates about
+    # 168 runs/week, so page until the oldest result is outside the reporting
+    # window instead of silently treating page one as the complete history.
+    for page in range(1, 11):
+        suffix = "&page=" + str(page)
+        payload = _api(BASE + RUNS_PATH + suffix, token)
+        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+            raise RuntimeError("GitHub daily workflow history unavailable")
+        batch = payload["workflow_runs"]
+        if not batch:
+            break
+        records.extend(row for row in batch
+                       if (ts := _timestamp(row.get("created_at"))) is not None and ts >= cutoff)
+        timestamps = [_timestamp(row.get("created_at")) for row in batch]
+        timestamps = [ts for ts in timestamps if ts is not None]
+        if not timestamps or min(timestamps) < cutoff or len(batch) < 100:
+            break
     logs: dict[int, str] = {}
-    for run in chosen:
-        if not run or run.get("status") != "completed" or run.get("conclusion") != "success":
+    for run in records:
+        if (run.get("head_branch") != "main"
+                or run.get("event") not in {"schedule", "workflow_dispatch"}
+                or run.get("status") != "completed"
+                or run.get("conclusion") != "success"):
             continue
         rid = int(run["id"])
         jobs = _api(BASE + f"/actions/runs/{rid}/jobs?per_page=100", token)
