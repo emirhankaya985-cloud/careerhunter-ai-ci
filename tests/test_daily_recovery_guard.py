@@ -228,7 +228,7 @@ def test_guard_does_not_count_previous_hour_scan_as_current(created_at, updated_
 
 @pytest.mark.parametrize("minute", [1, 20, 21, 44])
 def test_delayed_scheduled_guard_cannot_dispatch_before_recovery_window(minute):
-    # A previous-hour :45/:55 tick may arrive just after the :57 Neon scan
+    # A delayed previous-hour :45/:55 tick may arrive just after the :57 Neon scan
     # completes in the new UTC hour. Never race the new hour's :21 primary.
     actual = datetime(2026, 12, 24, 12, minute, tzinfo=timezone.utc)
     calls = []
