@@ -162,7 +162,7 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 <section class="panel"><h2>🎓 Kamu ve öğrenci fırsatları</h2>
 <p class="small muted">Resmi ve ikincil kaynaklardan bulunan sivil duyurular. Başvuru koşulları teyit edilmeli; ATS ve otomatik başvuru kuyruğundan ayrıdır.</p>
 <div class="tablewrap"><table><thead><tr><th>DUYURU</th><th>KAYNAK</th><th>SON TARİH VE KANIT</th></tr></thead><tbody>
-{% for item in public_notices|default([]) %}<tr><td><a class="link" href="{{ item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ item.title }} ↗</a></td><td>{{ item.company }}</td><td>{{ item.notes }}</td></tr>{% else %}<tr><td colspan="3" class="muted">Henüz güncel ve son tarihi açıkça belirtilmiş duyuru yok.</td></tr>{% endfor %}
+{% for item in public_notices|default([]) %}<tr><td><a class="link" href="{{ item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ item.title }} ↗</a></td><td>{{ item.company }}</td><td>{{ item.notes }}<div class="small muted">Son gözlem: {{ item.updated_at }}</div></td></tr>{% else %}<tr><td colspan="3" class="muted">Henüz güncel ve son tarihi açıkça belirtilmiş duyuru yok.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% elif view=='jobs' %}
 <form class="search" method="get" action="/"><input type="hidden" name="view" value="jobs"><input type="hidden" name="sort" value="{{ sort }}">

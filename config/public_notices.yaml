@@ -7,7 +7,7 @@ sources:
   - {id: teknofest, name: TEKNOFEST, url: "https://www.teknofest.org/tr/competitions/", kind: official, detail_prefix: "/tr/competitions/"}
   - {id: subu, name: SUBÜ, url: "https://subu.edu.tr/tum-duyurular", kind: official, detail_prefix: "/duyuru/"}
   - {id: cbc, name: AB Başkanlığı Sınır Ötesi İşbirliği, url: "https://cbc.ab.gov.tr/", kind: official}
-  - {id: salto, name: SALTO Youth Training Calendar, url: "https://www.salto-youth.net/tools/european-training-calendar/", kind: official, detail_prefix: "/tools/european-training-calendar/"}
+  - {id: salto, name: SALTO Youth Training Calendar, url: "https://www.salto-youth.net/tools/european-training-calendar/browse", kind: official, detail_prefix: "/tools/european-training-calendar/training/"}
   - {id: uefa, name: UEFA Volunteers, url: "https://www.uefa.com/about/jobs/volunteers/", kind: official, detail_prefix: "/"}
   - {id: huawei, name: Huawei ICT Academy, url: "https://e.huawei.com/en/talent/ict-academy/", kind: official, detail_prefix: "/en/"}
   - {id: tedu, name: TED Üniversitesi Toplumsal Cinsiyet Çalışmaları Merkezi, url: "https://genderstudies.tedu.edu.tr/", kind: official}

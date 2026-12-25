@@ -22,6 +22,8 @@ DETAIL = "<article><h1>Üniversite öğrenci burs başvurusu</h1>" \
     ("Son başvuru: 11 Şubat 2027.", date(2027, 2, 11)),
     ("Başvurular 17 Aralık 2026 - 11 Şubat 2027 tarihleri arasında yapılır.", date(2027, 2, 11)),
     ("Application deadline: 15 January 2027", date(2027, 1, 15)),
+    ("Application deadline (24h UTC): 10 January 2027 Date of selection: 15 January 2027", date(2027, 1, 10)),
+    ("Son başvuru: 11 Şubat 2027. Eğitim 19 Şubat 2027.", date(2027, 2, 11)),
     ("Son başvuru 11.10.2026.", None),
     ("Yayın tarihi: 11 Şubat 2027.", None),
     ("Son başvuru 11 Şubat 2027! Son başvuru 12 Mart 2027!", None),

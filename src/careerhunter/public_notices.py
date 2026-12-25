@@ -63,13 +63,6 @@ DATE_RE = re.compile(
     r"\b(\d{1,2})[./](\d{1,2})[./](20\d{2})\b|"
     r"\b(20\d{2})-(\d{2})-(\d{2})\b"
 )
-DEADLINE = re.compile(
-    r"son basvuru|basvuru.{0,80}(?:son tarih|kadar|arasinda|bitecek|sona er)"
-    r"|deadline|apply by|application.{0,60}(?:close|until|by)|"
-    r"(?:kayit|katilim).{0,70}(?:son tarih|kadar)"
-)
-
-
 def normalized(value):
     value = value.casefold().replace("ı", "i")
     return "".join(c for c in unicodedata.normalize("NFKD", value) if not unicodedata.combining(c))
@@ -80,32 +73,47 @@ def clean(value):
 
 
 def deadline_of(body, today):
-    """Require an unambiguous deadline, not a publication/event date.
-
-    A range next to a deadline label uses its last date; conflicting future
-    deadlines are held back rather than guessed.
-    """
-    body = normalized(body)
+    """Keep only explicit deadline dates; never infer from publication/event dates."""
+    body = normalized(clean(body))
     found = set()
-    # Date must be inside a bounded clause bearing application/deadline language.
-    for clause in re.split(r"(?<=[!?;])\s+|(?<=\.)\s+(?=[a-z])|\n", body):
-        for label in DEADLINE.finditer(clause):
-            chunk = clause[max(0, label.start()-90):label.end()+100]
-            dates = []
-            for match in DATE_RE.finditer(chunk):
-                a, b, c, d, e, f, g, h, i = match.groups()
-                try:
-                    if a:
-                        parsed = date(int(c), MONTHS[b], int(a))
-                    elif d:
-                        parsed = date(int(f), int(e), int(d))
-                    else:
-                        parsed = date(int(g), int(h), int(i))
-                except ValueError:
-                    continue
-                dates.append(parsed)
-            if dates:
-                found.add(dates[-1])
+    matches = list(DATE_RE.finditer(body))
+    for pos, match in enumerate(matches):
+        a, b, c, d, e, f, g, h, i = match.groups()
+        try:
+            if a:
+                parsed = date(int(c), MONTHS[b], int(a))
+            elif d:
+                parsed = date(int(f), int(e), int(d))
+            else:
+                parsed = date(int(g), int(h), int(i))
+        except ValueError:
+            continue
+        prefix = body[max(0, match.start()-90):match.start()]
+        suffix = body[match.end():match.end()+50]
+        # Direct, first date after a deadline label, e.g. "Application deadline
+        # (24h UTC): 10 January 2027". Never include a later unrelated date.
+        direct = re.search(
+            r"(?:son basvuru|basvuru son tarih|application deadline|deadline|"
+            r"apply by|register by|application.{0,30}(?:close|until)|"
+            r"son kayit tarihi)\b([^.!?;]{0,45})$", prefix
+        )
+        explicit = bool(direct and not DATE_RE.search(direct.group(1)))
+        # Turkish end-of-range date: "Başvurular 17 Aralık 2026 -
+        # 11 Şubat 2027 tarihleri arasında".
+        if pos:
+            previous = matches[pos-1]
+            before = body[max(0, previous.start()-80):previous.start()]
+            between = body[previous.end():match.start()]
+            ranged = (re.search(r"basvur|application|registration", before)
+                      and re.fullmatch(r"\s*(?:[-–—]|ile|to)\s*", between)
+                      and re.match(r"\s*(?:tarihleri?\s*)?(?:arasinda|kadar|until)", suffix))
+            explicit = explicit or bool(ranged)
+        # "Başvurular 11 Şubat 2027'ye kadar" with no second date needed.
+        until = re.match(r"[\s'’]*(?:ye|ya|e|a)?\s*kadar\b", suffix)
+        if until and re.search(r"basvur|application|kayit", prefix):
+            explicit = True
+        if explicit:
+            found.add(parsed)
     if len(found) != 1:
         return None
     result = found.pop()
@@ -165,8 +173,8 @@ class Page(HTMLParser):
 
     @property
     def text(self):
-        # Newlines preserve paragraph/element bounds for deadline extraction.
-        return "\n".join(clean(x) for x in (self.article or self.visible) if clean(x))
+        # Join text nodes so labels separated by inline formatting remain readable.
+        return " ".join(clean(x) for x in (self.article or self.visible) if clean(x))
 
 
 def safe_detail(source, raw):
