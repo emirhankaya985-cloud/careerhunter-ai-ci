@@ -1,0 +1,287 @@
+"""Bounded discovery of civilian, deadline-bearing public announcements.
+
+Public notices stay outside ATS scoring, email discovery and application queues.
+No page content is executed, no auth, forms, redirects, paid API or user profile upload.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from datetime import date, datetime, timezone
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.robotparser import RobotFileParser
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from .config import load_yaml
+from .models import Opportunity
+
+PREFIX = "public-notice:"
+AGENT = "CareerHunterAI"
+MAX_BYTES = 1_000_000
+MAX_DETAILS = 4
+CIVIL = re.compile(
+    r"universite|lisans|ogrenci|genc|genclik|burs|staj|gonullu|egitim|"
+    r"yazilim|bilisim|elektronik|muhendis|teknoloji|yapay zeka|"
+    r"software|engineering|student|undergraduate|youth|training|volunteer|"
+    r"internship|scholarship|junior|ict|erasmus|interreg|surdurulebilir|iklim|"
+    r"veri bilimi|siber guvenlik|unides|degisim program"
+)
+TARGET = re.compile(
+    r"universite ogrenci|lisans ogrenci|son sinif|ogrenci topluluk|"
+    r"genclik|genc(?:ler|lere|lik)|18.{0,8}30 yas|"
+    r"undergraduate|university student|college student|young people|youth worker|"
+    r"junior|entry.level|internship|staj|gonulluluk|volunteer|"
+    r"yazilim gelistirici|software developer|muhendis|engineering"
+)
+INELIGIBLE = re.compile(
+    r"yalnizca doktora|sadece doktora|doktora mezunu|yalnizca lise|"
+    r"universite mezunu olmak|lisans mezunu olmak|completed bachelor.{0,30}required|"
+    r"phd required|postdoctoral|basvuru ucreti zorunlu|application fee required"
+)
+OPEN = re.compile(r"basvur|application|apply|deadline|registration|kayit|call for|katilimci")
+EXCLUDED = re.compile(
+    r"savunma|silah|askeri|askerî|savas|saldiri|fuze|roket|fpv|drone|dron|"
+    r"insansiz|iha\b|siha\b|sih[aı]|hava araci|hava savunma|muhimmat|"
+    r"military|weapon|defen[cs]e|missile|interceptor|attack|combat|"
+    r"armed force|unmanned|naval|nato\b|baykar|aselsan|roketsan|"
+    r"ihale|tedarik|senior\b|director\b|principal\b|doktora sonrasi|"
+    r"basvuru sonuclari|sonuclar aciklandi|application results|"
+    r"basvuru suresi sona|basvurular sona|applications (?:are )?closed"
+)
+MONTHS = {name: i for i, names in enumerate((
+    ("ocak", "january"), ("subat", "february"), ("mart", "march"),
+    ("nisan", "april"), ("mayis", "may"), ("haziran", "june"),
+    ("temmuz", "july"), ("agustos", "august"), ("eylul", "september"),
+    ("ekim", "october"), ("kasim", "november"), ("aralik", "december"),
+), 1) for name in names}
+DATE_RE = re.compile(
+    r"\b(\d{1,2})\s+(" + "|".join(MONTHS) + r")\s+(20\d{2})\b|"
+    r"\b(\d{1,2})[./](\d{1,2})[./](20\d{2})\b|"
+    r"\b(20\d{2})-(\d{2})-(\d{2})\b"
+)
+DEADLINE = re.compile(
+    r"son basvuru|basvuru.{0,80}(?:son tarih|kadar|arasinda|bitecek|sona er)"
+    r"|deadline|apply by|application.{0,60}(?:close|until|by)|"
+    r"(?:kayit|katilim).{0,70}(?:son tarih|kadar)"
+)
+
+
+def normalized(value):
+    value = value.casefold().replace("ı", "i")
+    return "".join(c for c in unicodedata.normalize("NFKD", value) if not unicodedata.combining(c))
+
+
+def clean(value):
+    return " ".join(value.split())
+
+
+def deadline_of(body, today):
+    """Require an unambiguous deadline, not a publication/event date.
+
+    A range next to a deadline label uses its last date; conflicting future
+    deadlines are held back rather than guessed.
+    """
+    body = normalized(body)
+    found = set()
+    # Date must be inside a bounded clause bearing application/deadline language.
+    for clause in re.split(r"(?<=[!?;])\s+|(?<=\.)\s+(?=[a-z])|\n", body):
+        for label in DEADLINE.finditer(clause):
+            chunk = clause[max(0, label.start()-90):label.end()+100]
+            dates = []
+            for match in DATE_RE.finditer(chunk):
+                a, b, c, d, e, f, g, h, i = match.groups()
+                try:
+                    if a:
+                        parsed = date(int(c), MONTHS[b], int(a))
+                    elif d:
+                        parsed = date(int(f), int(e), int(d))
+                    else:
+                        parsed = date(int(g), int(h), int(i))
+                except ValueError:
+                    continue
+                dates.append(parsed)
+            if dates:
+                found.add(dates[-1])
+    if len(found) != 1:
+        return None
+    result = found.pop()
+    return result if today <= result else None
+
+
+class Page(HTMLParser):
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.visible = []
+        self.article = []
+        self.title = []
+        self.suppressed = 0
+        self.main = 0
+        self.heading = 0
+        self.href = None
+        self.anchor = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "noscript", "nav", "footer", "aside", "header"}:
+            self.suppressed += 1
+        if self.suppressed:
+            return
+        if tag in {"main", "article"}:
+            self.main += 1
+        if tag == "h1":
+            self.heading += 1
+        if tag == "a":
+            self.href = dict(attrs).get("href")
+            self.anchor = []
+
+    def handle_data(self, data):
+        if self.suppressed:
+            return
+        self.visible.append(data)
+        if self.main:
+            self.article.append(data)
+        if self.heading:
+            self.title.append(data)
+        if self.href:
+            self.anchor.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript", "nav", "footer", "aside", "header"}:
+            self.suppressed = max(0, self.suppressed-1)
+        if self.suppressed:
+            return
+        if tag == "a" and self.href:
+            self.links.append((self.href, clean(" ".join(self.anchor))))
+            self.href = None
+        if tag in {"main", "article"}:
+            self.main = max(0, self.main-1)
+        if tag == "h1":
+            self.heading = max(0, self.heading-1)
+
+    @property
+    def text(self):
+        # Newlines preserve paragraph/element bounds for deadline extraction.
+        return "\n".join(clean(x) for x in (self.article or self.visible) if clean(x))
+
+
+def safe_detail(source, raw):
+    origin = urlsplit(source["url"])
+    try:
+        p = urlsplit(urljoin(source["url"], raw))
+        if p.scheme != "https" or p.netloc != origin.netloc or p.username or p.password:
+            return None
+        if not p.path.startswith(source.get("detail_prefix", "/")):
+            return None
+        if not p.path or p.path == "/" or p.path.rstrip("/") == origin.path.rstrip("/"):
+            return None
+        if p.path.endswith((".pdf", ".zip", ".docx", ".jpg", ".png")):
+            return None
+        # No arbitrary tracking/redirect/form query. SALTO details use paths.
+        return urlunsplit((p.scheme, p.netloc, p.path, "", ""))
+    except ValueError:
+        return None
+
+
+def fetch_text(client, url, robot=False):
+    with client.stream("GET", url) as response:
+        if robot and response.status_code in {404, 410}:
+            return ""
+        response.raise_for_status()
+        content_type = response.headers.get("content-type", "").lower()
+        if not robot and "text/html" not in content_type:
+            raise ValueError("not_html")
+        payload = bytearray()
+        for chunk in response.iter_bytes():
+            payload.extend(chunk)
+            if len(payload) > MAX_BYTES:
+                raise ValueError("page_too_large")
+        return payload.decode(response.encoding or "utf-8", errors="replace")
+
+
+def collect_source(source, client, now):
+    base = urlsplit(source["url"])
+    robots_url = urlunsplit((base.scheme, base.netloc, "/robots.txt", "", ""))
+    robots = RobotFileParser()
+    robots.parse(fetch_text(client, robots_url, robot=True).splitlines())
+    if not robots.can_fetch(AGENT, source["url"]):
+        raise ValueError("robots_denied")
+    # Do not violate a site's requested slower request cadence.
+    if (robots.crawl_delay(AGENT) or robots.crawl_delay("*") or
+            robots.request_rate(AGENT) or robots.request_rate("*")):
+        raise ValueError("robots_cadence_requires_adapter")
+    listing = Page(fetch_text(client, source["url"]))
+    seen = set()
+    attempts = 0
+    result = []
+    for href, title in listing.links:
+        if attempts >= MAX_DETAILS:
+            break
+        key = normalized(title)
+        if not (8 <= len(title) <= 240 and CIVIL.search(key) and not EXCLUDED.search(key)):
+            continue
+        url = safe_detail(source, href)
+        if not url or url in seen or not robots.can_fetch(AGENT, url):
+            continue
+        seen.add(url)
+        attempts += 1
+        try:
+            detail = Page(fetch_text(client, url))
+            body = detail.text
+            name = clean(" ".join(detail.title)) or title
+            words = normalized(name + "\n" + body)
+            today = now.astimezone(ZoneInfo("Europe/Istanbul")).date()
+            deadline = deadline_of(body, today)
+            if (not deadline or not CIVIL.search(words) or not OPEN.search(words)
+                    or not TARGET.search(words) or INELIGIBLE.search(words)
+                    or EXCLUDED.search(words) or len(name) > 240):
+                continue
+            code = hashlib.sha256(url.rstrip("/").encode()).hexdigest()
+            kind = source["kind"]
+            evidence = ("Resmi duyuru; başvuru/öğrenci koşulları ayrıca teyit edilmeli."
+                        if kind == "official" else
+                        "İkincil kaynak; resmi ilan ve uygunluk henüz doğrulanmadı.")
+            if re.search(r"ogrenci topluluk|student club|proje koordinator", words):
+                evidence += " Topluluk/kurum üzerinden başvuru şartı olabilir."
+            result.append(Opportunity(
+                opportunity_id=PREFIX+code, title=name, company=source["name"],
+                job_url=url, status="discovered", updated_at=now,
+                notes=f"{evidence} Son başvuru: {deadline.isoformat()} | Liste: {source['url']}",
+            ))
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {401, 403, 429}:
+                raise
+        except (httpx.HTTPError, ValueError):
+            pass
+        if attempts >= MAX_DETAILS:
+            break
+    return result
+
+
+def scan_public_notices(repo, now=None):
+    """Rotate four source checks per collector invocation; no new scheduler."""
+    now = now or datetime.now(timezone.utc)
+    sources = load_yaml("public_notices.yaml").get("sources", [])
+    metrics = {"checked": 0, "failures": 0, "found": 0, "new": 0}
+    if not sources:
+        return metrics
+    # Existing UTC-hour collector/backup owns cadence and concurrency.
+    start = now.hour * 4 % len(sources)
+    batch = (sources + sources)[start:start+min(4, len(sources))]
+    with httpx.Client(timeout=4, follow_redirects=False, trust_env=False,
+                      headers={"User-Agent": AGENT, "Accept": "text/html,text/plain"}) as client:
+        for source in batch:
+            metrics["checked"] += 1
+            try:
+                items = collect_source(source, client, now)
+            except (httpx.HTTPError, ValueError):
+                metrics["failures"] += 1
+                continue
+            metrics["found"] += len(items)
+            for item in items:
+                metrics["new"] += repo.upsert_public_notice(item)
+    return metrics

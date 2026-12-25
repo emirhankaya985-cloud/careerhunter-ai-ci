@@ -537,8 +537,45 @@ class DatabaseRepository:
                 connection.execute(insert(opportunities).values(
                     opportunity_id=opportunity.opportunity_id, **values))
 
+    def upsert_public_notice(self, notice: Opportunity) -> int:
+        """Persist review-only public notices in existing backed-up storage."""
+        if not notice.opportunity_id.startswith("public-notice:") or notice.status != "discovered":
+            raise ValueError("Expected discovery-only public notice")
+        values = dict(opportunity_id=notice.opportunity_id, status=notice.status,
+                      payload=notice.model_dump_json(), updated_at=notice.updated_at.isoformat())
+        with self.engine.begin() as connection:
+            ins = pg_insert if connection.dialect.name == "postgresql" else sqlite_insert
+            result = connection.execute(ins(opportunities).values(**values).on_conflict_do_nothing(
+                index_elements=[opportunities.c.opportunity_id]))
+            if result.rowcount:
+                return 1
+            connection.execute(update(opportunities).where(
+                opportunities.c.opportunity_id == notice.opportunity_id,
+                opportunities.c.status == "discovered",
+            ).values(payload=values["payload"], updated_at=values["updated_at"]))
+        return 0
+
+    def list_public_notices(self, limit: int = 100) -> list[Opportunity]:
+        statement = select(opportunities.c.payload).where(
+            opportunities.c.opportunity_id.like("public-notice:%"),
+            opportunities.c.status == "discovered",
+        ).order_by(opportunities.c.updated_at.desc()).limit(limit)
+        with self.engine.connect() as connection:
+            values = connection.execute(statement).scalars().all()
+        from datetime import timedelta
+        from zoneinfo import ZoneInfo
+        import re
+        today = utc_now().astimezone(ZoneInfo("Europe/Istanbul")).date()
+        cutoff = utc_now() - timedelta(days=3)
+        items = [Opportunity.model_validate_json(value) for value in values]
+        return [item for item in items if item.updated_at >= cutoff
+                and (m := re.search(r"Son başvuru: (\d{4}-\d{2}-\d{2})", item.notes or ""))
+                and m.group(1) >= today.isoformat()]
+
     def list_opportunities(self, status: str | None = None, limit: int = 100) -> list[Opportunity]:
-        statement = select(opportunities.c.payload).order_by(opportunities.c.updated_at.desc()).limit(limit)
+        statement = select(opportunities.c.payload).where(
+            ~opportunities.c.opportunity_id.like("public-notice:%")
+        ).order_by(opportunities.c.updated_at.desc()).limit(limit)
         if status:
             statement = statement.where(opportunities.c.status == status)
         with self.engine.connect() as connection:

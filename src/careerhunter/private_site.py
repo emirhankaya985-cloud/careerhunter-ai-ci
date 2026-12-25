@@ -295,6 +295,7 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
         tracked = [item for item in opportunities
                    if item.status in {"applied", "interview", "offer", "rejected"}]
     return {
+        "public_notices": repo.list_public_notices(limit=50) if view == "overview" else [],
         "assistant": assistant, "application_counts": application_counts,
         "application_analytics": application_analytics, "inbox": inbox,
         "backlog": backlog, "backlog_total": backlog_total, "tracked": tracked,

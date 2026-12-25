@@ -1,0 +1,23 @@
+# Public discovery only. No authentication, form submission or paid APIs.
+# These are source pages, not promises that a specific announcement is open.
+sources:
+  - {id: gsb, name: GSB Gençlik Hizmetleri, url: "https://genclikhizmetleri.gov.tr/duyurular/", kind: official}
+  - {id: tubitak, name: TÜBİTAK, url: "https://tubitak.gov.tr/tr/duyuru", kind: official, detail_prefix: "/tr/duyuru/"}
+  - {id: t3, name: T3 Vakfı, url: "https://t3vakfi.org/tr/haberler/", kind: official, detail_prefix: "/tr/"}
+  - {id: teknofest, name: TEKNOFEST, url: "https://www.teknofest.org/tr/competitions/", kind: official, detail_prefix: "/tr/competitions/"}
+  - {id: subu, name: SUBÜ, url: "https://subu.edu.tr/tum-duyurular", kind: official, detail_prefix: "/duyuru/"}
+  - {id: cbc, name: AB Başkanlığı Sınır Ötesi İşbirliği, url: "https://cbc.ab.gov.tr/", kind: official}
+  - {id: salto, name: SALTO Youth Training Calendar, url: "https://www.salto-youth.net/tools/european-training-calendar/", kind: official, detail_prefix: "/tools/european-training-calendar/"}
+  - {id: uefa, name: UEFA Volunteers, url: "https://www.uefa.com/about/jobs/volunteers/", kind: official, detail_prefix: "/"}
+  - {id: huawei, name: Huawei ICT Academy, url: "https://e.huawei.com/en/talent/ict-academy/", kind: official, detail_prefix: "/en/"}
+  - {id: tedu, name: TED Üniversitesi Toplumsal Cinsiyet Çalışmaları Merkezi, url: "https://genderstudies.tedu.edu.tr/", kind: official}
+  - {id: odap, name: ODAP, url: "https://www.odap.org/", kind: official}
+  - {id: abilan, name: AB-ilan.com, url: "https://ab-ilan.com/", kind: secondary}
+  - {id: abproje, name: AB Proje Yönetimi, url: "https://www.abprojeyonetimi.com/kategori/is-ilanlari/", kind: secondary}
+  - {id: sanayi, name: Sanayi ve Teknoloji Bakanlığı, url: "https://www.sanayi.gov.tr/medya/duyurular", kind: official, detail_prefix: "/medya/duyurular/"}
+  - {id: btk, name: BTK Akademi, url: "https://www.btkakademi.gov.tr/portal/activities?id=4157", kind: official, detail_prefix: "/portal/"}
+# Portals requiring a documented public feed/adapter (not scraped; never bypass login).
+pending:
+  - {id: kariyerkapisi, url: "https://kariyerkapisi.gov.tr/", reason: "e-Devlet integration; public listing interface not verified"}
+  - {id: iskur, url: "https://www.iskur.gov.tr/", reason: "public listing endpoint not verified"}
+  - {id: ogrenci-firsat-radari, reason: "Separate existing user automation, not a public website"}

@@ -1,0 +1,164 @@
+from datetime import date, datetime, timedelta, timezone
+
+import httpx
+import pytest
+
+from careerhunter.database import DatabaseRepository
+from careerhunter.models import Opportunity, utc_now
+from careerhunter.public_notices import (
+    PREFIX, collect_source, deadline_of, safe_detail, scan_public_notices,
+)
+
+SOURCE = {"id": "fixture", "name": "Fixture Public Institution",
+          "url": "https://example.test/notices/", "kind": "official",
+          "detail_prefix": "/notices/"}
+NOW = datetime(2026, 12, 25, tzinfo=timezone.utc)
+LIST = '<a href="/notices/civil/">Üniversite öğrenci burs başvurusu</a>'
+DETAIL = "<article><h1>Üniversite öğrenci burs başvurusu</h1>" \
+    "<p>Üniversite öğrencileri başvurabilir. Son başvuru: 11 Şubat 2027.</p></article>"
+
+
+@pytest.mark.parametrize("body,expected", [
+    ("Son başvuru: 11 Şubat 2027.", date(2027, 2, 11)),
+    ("Başvurular 17 Aralık 2026 - 11 Şubat 2027 tarihleri arasında yapılır.", date(2027, 2, 11)),
+    ("Application deadline: 15 January 2027", date(2027, 1, 15)),
+    ("Son başvuru 11.10.2026.", None),
+    ("Yayın tarihi: 11 Şubat 2027.", None),
+    ("Son başvuru 11 Şubat 2027! Son başvuru 12 Mart 2027!", None),
+])
+def test_explicit_deadline_only(body, expected):
+    assert deadline_of(body, NOW.date()) == expected
+
+
+@pytest.mark.parametrize("url", [
+    "https://evil.test/notices/civil/",
+    "https://example.test@evil.test/notices/civil/",
+    "http://example.test/notices/civil/",
+    "https://example.test/login/",
+    "/notices/",
+    "/notices/file.pdf",
+])
+def test_no_cross_host_or_unrelated_links(url):
+    assert safe_detail(SOURCE, url) is None
+
+
+def client_for(listing=LIST, detail=DETAIL, robot="User-agent: *\nDisallow:",
+               listing_status=200):
+    requested = []
+
+    def handler(req):
+        requested.append(str(req.url))
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text=robot)
+        if req.url.path == "/notices/":
+            return httpx.Response(listing_status, headers={"content-type": "text/html"}, text=listing)
+        return httpx.Response(200, headers={"content-type": "text/html"}, text=detail)
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), requested
+
+
+def test_official_deadline_and_durable_isolation(tmp_path):
+    client, requested = client_for()
+    with client:
+        items = collect_source(SOURCE, client, NOW)
+    assert len(items) == 1
+    assert str(items[0].job_url) == "https://example.test/notices/civil/"
+    assert "2027-02-11" in items[0].notes and "Resmi duyuru" in items[0].notes
+    assert len(requested) == 3
+    repo = DatabaseRepository("sqlite:///" + str(tmp_path / "fixture.db"))
+    now = utc_now()
+    future = (now + timedelta(days=30)).date().isoformat()
+    item = items[0].model_copy(update={"updated_at": now,
+                                      "notes": f"Son başvuru: {future}"})
+    assert repo.upsert_public_notice(item) == 1
+    assert repo.upsert_public_notice(item) == 0
+    assert repo.list_opportunities() == []
+    assert repo.list_jobs() == []
+    assert len(repo.list_public_notices()) == 1
+    expired = item.model_copy(update={"notes": "Son başvuru: 2000-01-01"})
+    assert repo.upsert_public_notice(expired) == 0
+    assert repo.list_public_notices() == []
+    repo.upsert_opportunity(Opportunity(opportunity_id="ordinary", title="Normal job",
+                                        company="Fixture"))
+    assert len(repo.list_opportunities()) == 1
+
+
+def test_secondary_not_misrepresented():
+    client, _ = client_for()
+    with client:
+        items = collect_source({**SOURCE, "kind": "secondary"}, client, NOW)
+    assert "resmi ilan ve uygunluk henüz doğrulanmadı" in items[0].notes
+    assert items[0].fit_score is None
+
+
+@pytest.mark.parametrize("body", [
+    DETAIL.replace("Üniversite öğrencileri", "Savunma ve askeri proje öğrencileri"),
+    DETAIL.replace("Son başvuru: 11 Şubat 2027.", "Yayın tarihi: 11 Şubat 2027."),
+    DETAIL.replace("11 Şubat 2027", "11 Şubat 2025"),
+    DETAIL.replace("Üniversite öğrencileri", "Başvuru sonuçları açıklandı. Üniversite öğrencileri"),
+])
+def test_excluded_or_unconfirmed_never_persisted(body):
+    client, _ = client_for(detail=body)
+    with client:
+        assert collect_source(SOURCE, client, NOW) == []
+
+
+def test_robots_denial_no_page_access():
+    client, requested = client_for(robot="User-agent: *\nDisallow: /notices/")
+    with client, pytest.raises(ValueError, match="robots_denied"):
+        collect_source(SOURCE, client, NOW)
+    assert len(requested) == 1
+
+
+def test_rotating_scan_persists_and_deduplicates(tmp_path, monkeypatch):
+    from careerhunter import public_notices as module
+    repo = DatabaseRepository("sqlite:///" + str(tmp_path / "fixture.db"))
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"sources": [SOURCE]})
+    client, _ = client_for()
+    monkeypatch.setattr(module.httpx, "Client", lambda **_: client)
+    one = scan_public_notices(repo, NOW)
+    assert one == {"checked": 1, "failures": 0, "found": 1, "new": 1}
+    assert repo.get_opportunity(PREFIX + __import__("hashlib").sha256(
+        b"https://example.test/notices/civil").hexdigest()) is not None
+
+
+def test_existing_cli_entrypoint_stays_separate_from_ats(tmp_path, monkeypatch):
+    from careerhunter import cli, orchestrator, public_notices
+    from careerhunter.models import Job
+
+    class FixtureATS:
+        def __init__(self, **kwargs):
+            pass
+
+        def fetch(self, company, slug):
+            return [Job(job_id="fixture-ats", source="greenhouse", company=company,
+                        title="Python Developer", job_url="https://example.test/job",
+                        source_url="https://example.test/board")]
+
+    db = DatabaseRepository("sqlite:///" + str(tmp_path / "cli.db"))
+    actual = orchestrator.Orchestrator(repo=db)
+    original = orchestrator.load_yaml
+    monkeypatch.setattr(orchestrator, "load_yaml", lambda name: (
+        {"companies": [{"name": "Fixture ATS", "greenhouse": "fixture"}]}
+        if name == "companies.yaml" else original(name)))
+    monkeypatch.setattr(orchestrator, "SOURCE_CLASSES", {"greenhouse": FixtureATS})
+    monkeypatch.setattr(orchestrator, "discovery_companies", lambda _: [])
+    monkeypatch.setattr(orchestrator, "create_provider", lambda: None)
+    monkeypatch.setattr(orchestrator, "run_auto_outreach",
+                        lambda *a, **k: {"discovered_contacts": 0})
+    monkeypatch.setattr(orchestrator, "write_report", lambda *a: tmp_path / "report.md")
+    monkeypatch.setattr(orchestrator, "load_match_profile", lambda: {
+        "target_countries": ["Türkiye"], "skills": ["Python"]})
+    monkeypatch.setattr(cli, "Orchestrator", lambda _: actual)
+    monkeypatch.setattr(public_notices, "load_yaml", lambda _: {"sources": [SOURCE]})
+    future = (utc_now()+timedelta(days=30)).strftime("%d.%m.%Y")
+    client, _ = client_for(detail=DETAIL.replace("11 Şubat 2027", future))
+    monkeypatch.setattr(public_notices.httpx, "Client", lambda **_: client)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    assert cli.main(["run", "--slot", "jobs"]) == 0
+    assert len(db.list_jobs()) == 1
+    assert len(db.list_public_notices()) == 1
+    assert all(not x.opportunity_id.startswith(PREFIX) for x in db.list_opportunities())
+    assert db.latest_run()["jobs_processed"] == 1
