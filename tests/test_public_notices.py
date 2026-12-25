@@ -174,3 +174,41 @@ def test_stage_one_disabled_before_any_network_or_write(monkeypatch):
         pytest.fail("Disabled public notice collection must not make a network request")
     monkeypatch.setattr(module.httpx, "Client", forbidden)
     assert scan_public_notices(None, NOW) == {"checked": 0, "failures": 0, "found": 0, "new": 0}
+
+
+@pytest.mark.parametrize("listing,reason", [
+    ("<html><h1>Request Rejected</h1><p>The requested URL was rejected.</p></html>", "access_interstitial"),
+    ("<html><p>Please wait while your request is being verified...</p></html>", "access_interstitial"),
+    ("<html><noscript>Please enable JavaScript to continue.</noscript><div id='app'></div></html>", "empty_or_js_shell"),
+])
+def test_access_barriers_are_not_success(listing, reason):
+    client, _ = client_for(listing=listing)
+    with client, pytest.raises(ValueError, match=reason):
+        collect_source(SOURCE, client, NOW)
+
+
+def test_source_failure_is_attributed_without_url_or_exception_text(monkeypatch, capsys):
+    from careerhunter import public_notices as module
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
+    client, requested = client_for(listing_status=403)
+    monkeypatch.setattr(module.httpx, "Client", lambda **_: client)
+    assert scan_public_notices(None, NOW) == {"checked": 1, "failures": 1, "found": 0, "new": 0}
+    out = capsys.readouterr().out
+    assert "fixture status=failed reason=http_403" in out
+    assert "example.test" not in out
+    assert len(requested) == 2
+
+
+def test_partial_detail_failure_is_not_hidden(monkeypatch, capsys):
+    from careerhunter import public_notices as module
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
+    client, _ = client_for(detail="<html><h1>Request Rejected</h1></html>")
+    monkeypatch.setattr(module.httpx, "Client", lambda **_: client)
+    assert scan_public_notices(None, NOW) == {"checked": 1, "failures": 1, "found": 0, "new": 0}
+    assert "fixture status=partial reasons=access_interstitial" in capsys.readouterr().out
+
+
+def test_valid_zero_results_not_an_error():
+    client, _ = client_for(listing="<html><main><h1>No current announcements</h1></main></html>")
+    with client:
+        assert collect_source(SOURCE, client, NOW) == []
