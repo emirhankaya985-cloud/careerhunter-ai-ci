@@ -115,7 +115,7 @@ def test_robots_denial_no_page_access():
 def test_rotating_scan_persists_and_deduplicates(tmp_path, monkeypatch):
     from careerhunter import public_notices as module
     repo = DatabaseRepository("sqlite:///" + str(tmp_path / "fixture.db"))
-    monkeypatch.setattr(module, "load_yaml", lambda _: {"sources": [SOURCE]})
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
     client, _ = client_for()
     monkeypatch.setattr(module.httpx, "Client", lambda **_: client)
     one = scan_public_notices(repo, NOW)
@@ -152,7 +152,7 @@ def test_existing_cli_entrypoint_stays_separate_from_ats(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator, "load_match_profile", lambda: {
         "target_countries": ["Türkiye"], "skills": ["Python"]})
     monkeypatch.setattr(cli, "Orchestrator", lambda _: actual)
-    monkeypatch.setattr(public_notices, "load_yaml", lambda _: {"sources": [SOURCE]})
+    monkeypatch.setattr(public_notices, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
     future = (utc_now()+timedelta(days=30)).strftime("%d.%m.%Y")
     client, _ = client_for(detail=DETAIL.replace("11 Şubat 2027", future))
     monkeypatch.setattr(public_notices.httpx, "Client", lambda **_: client)
@@ -164,3 +164,13 @@ def test_existing_cli_entrypoint_stays_separate_from_ats(tmp_path, monkeypatch):
     assert len(db.list_public_notices()) == 1
     assert all(not x.opportunity_id.startswith(PREFIX) for x in db.list_opportunities())
     assert db.latest_run()["jobs_processed"] == 1
+
+
+def test_stage_one_disabled_before_any_network_or_write(monkeypatch):
+    from careerhunter import public_notices as module
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"enabled": False, "sources": [SOURCE]})
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Disabled public notice collection must not make a network request")
+    monkeypatch.setattr(module.httpx, "Client", forbidden)
+    assert scan_public_notices(None, NOW) == {"checked": 0, "failures": 0, "found": 0, "new": 0}

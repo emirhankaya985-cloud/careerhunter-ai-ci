@@ -1,5 +1,6 @@
 # Public discovery only. No authentication, form submission or paid APIs.
 # These are source pages, not promises that a specific announcement is open.
+enabled: false  # Activation follows a verified panel deployment.
 sources:
   - {id: gsb, name: GSB Gençlik Hizmetleri, url: "https://genclikhizmetleri.gov.tr/duyurular/", kind: official}
   - {id: tubitak, name: TÜBİTAK, url: "https://tubitak.gov.tr/tr/duyuru", kind: official, detail_prefix: "/tr/duyuru/"}

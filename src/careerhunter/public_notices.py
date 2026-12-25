@@ -273,9 +273,11 @@ def collect_source(source, client, now):
 def scan_public_notices(repo, now=None):
     """Rotate four source checks per collector invocation; no new scheduler."""
     now = now or datetime.now(timezone.utc)
-    sources = load_yaml("public_notices.yaml").get("sources", [])
+    config = load_yaml("public_notices.yaml")
+    sources = config.get("sources", [])
     metrics = {"checked": 0, "failures": 0, "found": 0, "new": 0}
-    if not sources:
+    # Stage 1 deploys the reader before any production notice can be stored.
+    if config.get("enabled") is not True or not sources:
         return metrics
     # Existing UTC-hour collector/backup owns cadence and concurrency.
     start = now.hour * 4 % len(sources)
