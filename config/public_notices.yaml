@@ -9,10 +9,10 @@ sources:
   - {id: subu, name: SUBÜ, url: "https://subu.edu.tr/tum-duyurular", kind: official, detail_prefix: "/duyuru/"}
   - {id: cbc, name: AB Başkanlığı Sınır Ötesi İşbirliği, url: "https://cbc.ab.gov.tr/", kind: official}
   - {id: salto, name: SALTO Youth Training Calendar, url: "https://www.salto-youth.net/tools/european-training-calendar/browse", kind: official, detail_prefix: "/tools/european-training-calendar/training/"}
-  - {id: uefa, name: UEFA Volunteers, url: "https://www.uefa.com/about/jobs/volunteers/", kind: official, detail_prefix: "/"}
+  - {id: uefa, name: UEFA Volunteers, url: "https://volunteercommunity.uefa.com/", kind: official, detail_prefix: "/"}
   - {id: huawei, name: Huawei ICT Academy, url: "https://e.huawei.com/en/talent/ict-academy/", kind: official, detail_prefix: "/en/"}
   - {id: tedu, name: TED Üniversitesi Toplumsal Cinsiyet Çalışmaları Merkezi, url: "https://genderstudies.tedu.edu.tr/", kind: official}
-  - {id: odap, name: ODAP, url: "https://www.odap.org/", kind: official}
+  - {id: odap, name: ODAP, url: "https://www.odap.org/faaliyetler/staj/", kind: official, detail_prefix: "/faaliyetler/staj/"}
   - {id: abilan, name: AB-ilan.com, url: "https://ab-ilan.com/", kind: secondary}
   - {id: abproje, name: AB Proje Yönetimi, url: "https://www.abprojeyonetimi.com/kategori/is-ilanlari/", kind: secondary}
   - {id: sanayi, name: Sanayi ve Teknoloji Bakanlığı, url: "https://www.sanayi.gov.tr/medya/duyurular", kind: official, detail_prefix: "/medya/duyurular/"}

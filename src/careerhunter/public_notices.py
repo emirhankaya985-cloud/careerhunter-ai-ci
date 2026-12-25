@@ -211,7 +211,37 @@ def fetch_text(client, url, robot=False):
         return payload.decode(response.encoding or "utf-8", errors="replace")
 
 
-def collect_source(source, client, now):
+def checked_page(html):
+    """Distinguish access barriers and empty app shells from a valid zero-result page."""
+    page = Page(html)
+    visible = normalized(clean(" ".join(page.visible)))
+    # Treat only short explicit interstitials as access barriers, not ordinary
+    # pages mentioning CAPTCHA or JavaScript in their editorial text.
+    if len(visible) < 500:
+        if re.search(r"request rejected|access denied|please wait while your request is being verified|verify you are human|checking your browser", visible):
+            raise ValueError("access_interstitial")
+        if not page.links and (not visible or re.search(
+                r"enable javascript|javascript enabled|javascript to continue", visible)):
+            raise ValueError("empty_or_js_shell")
+    return page
+
+
+def failure_code(exc):
+    """Allowlisted diagnostics only: never print exception text, URLs or response bodies."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"http_{exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.HTTPError):
+        return "network_error"
+    code = str(exc)
+    if code in {"robots_denied", "robots_cadence_requires_adapter",
+                "not_html", "page_too_large", "access_interstitial", "empty_or_js_shell"}:
+        return code
+    return "invalid_response"
+
+
+def collect_source(source, client, now, detail_failures=None):
     base = urlsplit(source["url"])
     robots_url = urlunsplit((base.scheme, base.netloc, "/robots.txt", "", ""))
     robots = RobotFileParser()
@@ -222,7 +252,7 @@ def collect_source(source, client, now):
     if (robots.crawl_delay(AGENT) or robots.crawl_delay("*") or
             robots.request_rate(AGENT) or robots.request_rate("*")):
         raise ValueError("robots_cadence_requires_adapter")
-    listing = Page(fetch_text(client, source["url"]))
+    listing = checked_page(fetch_text(client, source["url"]))
     seen = set()
     attempts = 0
     result = []
@@ -238,7 +268,7 @@ def collect_source(source, client, now):
         seen.add(url)
         attempts += 1
         try:
-            detail = Page(fetch_text(client, url))
+            detail = checked_page(fetch_text(client, url))
             body = detail.text
             name = clean(" ".join(detail.title)) or title
             words = normalized(name + "\n" + body)
@@ -263,8 +293,11 @@ def collect_source(source, client, now):
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {401, 403, 429}:
                 raise
-        except (httpx.HTTPError, ValueError):
-            pass
+            if exc.response.status_code not in {404, 410} and detail_failures is not None:
+                detail_failures.append(failure_code(exc))
+        except (httpx.HTTPError, ValueError) as exc:
+            if detail_failures is not None:
+                detail_failures.append(failure_code(exc))
         if attempts >= MAX_DETAILS:
             break
     return result
@@ -286,11 +319,19 @@ def scan_public_notices(repo, now=None):
                       headers={"User-Agent": AGENT, "Accept": "text/html,text/plain"}) as client:
         for source in batch:
             metrics["checked"] += 1
+            source_id = re.sub(r"[^a-z0-9_-]", "_", str(source.get("id", "unknown")).lower())[:50]
+            detail_failures = []
             try:
-                items = collect_source(source, client, now)
-            except (httpx.HTTPError, ValueError):
+                items = collect_source(source, client, now, detail_failures=detail_failures)
+            except (httpx.HTTPError, ValueError) as exc:
                 metrics["failures"] += 1
+                print(f"Public notice source: {source_id} status=failed reason={failure_code(exc)}")
                 continue
+            if detail_failures:
+                metrics["failures"] += 1
+                print(f"Public notice source: {source_id} status=partial reasons={','.join(sorted(set(detail_failures)))} found={len(items)}")
+            else:
+                print(f"Public notice source: {source_id} status=ok found={len(items)}")
             metrics["found"] += len(items)
             for item in items:
                 metrics["new"] += repo.upsert_public_notice(item)
