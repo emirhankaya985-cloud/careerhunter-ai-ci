@@ -153,6 +153,19 @@ class Orchestrator:
             except Exception as exc:
                 print(f"Unemployment Center: failed ({type(exc).__name__})")
                 errors.append("Unemployment Center: discovery failed")
+        # Public civilian announcements remain distinct from ATS jobs and
+        # never enter score, LLM, email discovery, or manual applications.
+        if (not dry_run and os.getenv("GITHUB_ACTIONS") == "true"
+                and os.getenv("GITHUB_EVENT_NAME") in {"schedule", "workflow_dispatch"}):
+            from .public_notices import scan_public_notices
+            try:
+                notices = scan_public_notices(self.repo, stats.started_at)
+                print(f"Public notices: {notices}")
+                if notices["failures"]:
+                    errors.append("Public notices: partial source checks")
+            except Exception as exc:
+                print(f"Public notices: failed ({type(exc).__name__})")
+                errors.append("Public notices: discovery failed")
         stats.jobs_processed = len(jobs)
         if errors:
             stats.error = f'{len(errors)} source errors (partial result): ' + '; '.join(errors)
