@@ -545,9 +545,15 @@ class DatabaseRepository:
                       payload=notice.model_dump_json(), updated_at=notice.updated_at.isoformat())
         with self.engine.begin() as connection:
             ins = pg_insert if connection.dialect.name == "postgresql" else sqlite_insert
-            result = connection.execute(ins(opportunities).values(**values).on_conflict_do_nothing(
-                index_elements=[opportunities.c.opportunity_id]))
-            if result.rowcount:
+            # PostgreSQL drivers can report unknown rowcount (-1) for INSERT.
+            # A returned primary key is a reliable receipt; on conflict no row
+            # is returned, so refresh the existing discovery without claiming new.
+            inserted_id = connection.execute(
+                ins(opportunities).values(**values).on_conflict_do_nothing(
+                    index_elements=[opportunities.c.opportunity_id]
+                ).returning(opportunities.c.opportunity_id)
+            ).scalar_one_or_none()
+            if inserted_id is not None:
                 return 1
             connection.execute(update(opportunities).where(
                 opportunities.c.opportunity_id == notice.opportunity_id,
