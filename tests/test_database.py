@@ -342,3 +342,37 @@ def test_postgresql_hourly_scan_gate_allows_retry_after_failure_and_cross_hour_r
     with postgres_scan_gate(repo, now) as new_hour:
         assert new_hour
     repo.engine.dispose()
+
+
+def _public_notice_fixture(repo):
+    from uuid import uuid4
+    now = utc_now()
+    code = uuid4().hex
+    item = Opportunity(opportunity_id="public-notice:" + code, title="Civil student fixture",
+                       company="Fixture", job_url=f"https://example.test/{code}",
+                       notes="Son başvuru: 2099-01-01", updated_at=now)
+    assert repo.upsert_public_notice(item) == 1
+    refreshed = item.model_copy(update={"updated_at": now + timedelta(minutes=1)})
+    assert repo.upsert_public_notice(refreshed) == 0
+    stored = repo.get_opportunity(item.opportunity_id)
+    assert stored is not None
+    assert stored.updated_at == refreshed.updated_at
+    assert all(x.opportunity_id != item.opportunity_id for x in repo.list_opportunities())
+
+
+def test_public_notice_unknown_cursor_rowcount_is_not_receipt(tmp_path, monkeypatch):
+    from sqlalchemy.engine import CursorResult
+    repo = SQLiteRepository(tmp_path / "notice-rowcount.db")
+    # SQLAlchemy documents rowcount=-1 as unknown when a driver does not
+    # supply a usable rowcount. It must not be interpreted as an insert.
+    monkeypatch.setattr(CursorResult, "rowcount", property(lambda self: -1))
+    _public_notice_fixture(repo)
+    repo.engine.dispose()
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_public_notice_insert_and_refresh_receipts():
+    # Existing disposable CI PostgreSQL, never production.
+    repo = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
+    _public_notice_fixture(repo)
+    repo.engine.dispose()
