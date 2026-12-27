@@ -51,3 +51,44 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python -m careerhunter.telegram_github --digest
+      - name: Send bounded owner email digest for 85+ strong matches via HTTPS Webhook (max 5/day)
+        if: ${{ steps.scan.outcome == 'success' && env.GMAIL_WEBHOOK_URL != '' && env.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT != '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GMAIL_WEBHOOK_URL: ${{ secrets.GMAIL_WEBHOOK_URL }}
+          GMAIL_WEBHOOK_TOKEN: ${{ secrets.GMAIL_WEBHOOK_TOKEN }}
+          CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT: ${{ secrets.CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+          import psycopg
+
+          db_url = os.environ["DATABASE_URL"]
+          webhook = os.environ["GMAIL_WEBHOOK_URL"].strip()
+          token = os.environ.get("GMAIL_WEBHOOK_TOKEN", "").strip()
+          to_addr = os.environ["CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT"].strip()
+
+          with psycopg.connect(db_url) as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "SELECT company, title, score, job_url FROM jobs WHERE score >= 85 ORDER BY first_seen_at DESC LIMIT 5"
+                  )
+                  rows = cur.fetchall()
+
+          if not rows:
+              print("No 85+ matches to email.")
+              raise SystemExit(0)
+
+          lines = [f"- [{score}] {company} — {title}\n  {url}" for company, title, score, url in rows]
+          body = "CareerHunter AI — Yuksek Skorlu (85+) Ilan Ozeti (Max 5):\n\n" + "\n\n".join(lines)
+          payload = json.dumps({
+              "token": token,
+              "to": to_addr,
+              "subject": f"[CareerHunter AI] {len(rows)} Yuksek Skorlu (85+) Eslesme ({datetime.now(timezone.utc).strftime('%Y-%m-%d')})",
+              "body": body,
+          }).encode("utf-8")
+          req = urllib.request.Request(webhook, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              print("HTTPS Webhook HTTP:", resp.status)
+          PY
