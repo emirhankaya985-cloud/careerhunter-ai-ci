@@ -280,7 +280,7 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
         profile = {}
         if os.environ.get("CAREERHUNTER_PROFILE_JSON", "").strip():
             try:
-                profile = load_match_profile()
+                profile = load_match_profile(getattr(repo, "engine", None))
             except (ValueError, RuntimeError):
                 logger.warning("Private matching profile unavailable for CV draft")
         history = repo.list_jobs(active_only=False, limit=HISTORY_LIMIT)

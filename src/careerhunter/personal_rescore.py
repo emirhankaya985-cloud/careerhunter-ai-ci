@@ -11,10 +11,10 @@ from .personal_profile import load_match_profile
 
 
 def rescore_existing(url: str, *, batch_size: int = 100) -> int:
-    profile = load_match_profile()
-    matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"), prioritize_turkiye=True)
     repo = DatabaseRepository(url)
     try:
+        profile = load_match_profile(repo.engine)
+        matcher = RuleBasedMatcher(profile, load_yaml("keywords.yaml"), prioritize_turkiye=True)
         existing = repo.list_jobs(active_only=False, limit=200000)
         total = 0
         for start in range(0, len(existing), batch_size):
@@ -53,7 +53,7 @@ def enrich_best_existing(url: str, *, limit: int = 8) -> int:
         from os import getenv
         max_calls = max(0, int(getenv("MAX_DAILY_LLM_CALLS", "8")))
         selected = eligible[:min(limit, max_calls)]
-        matcher = AIJobMatcher(provider, load_match_profile())
+        matcher = AIJobMatcher(provider, load_match_profile(repo.engine))
         updated = []
         for job in selected:
             matcher.enrich(job)

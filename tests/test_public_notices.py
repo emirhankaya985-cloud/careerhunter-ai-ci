@@ -149,7 +149,7 @@ def test_existing_cli_entrypoint_stays_separate_from_ats(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator, "run_auto_outreach",
                         lambda *a, **k: {"discovered_contacts": 0})
     monkeypatch.setattr(orchestrator, "write_report", lambda *a: tmp_path / "report.md")
-    monkeypatch.setattr(orchestrator, "load_match_profile", lambda: {
+    monkeypatch.setattr(orchestrator, "load_match_profile", lambda _engine=None: {
         "target_countries": ["Türkiye"], "skills": ["Python"]})
     monkeypatch.setattr(cli, "Orchestrator", lambda _: actual)
     monkeypatch.setattr(public_notices, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
