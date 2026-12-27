@@ -236,9 +236,39 @@ def failure_code(exc):
         return "network_error"
     code = str(exc)
     if code in {"robots_denied", "robots_cadence_requires_adapter",
-                "not_html", "page_too_large", "access_interstitial", "empty_or_js_shell"}:
+                "not_html", "page_too_large", "access_interstitial", "empty_or_js_shell",
+                "esc_listing_unverified"}:
         return code
     return "invalid_response"
+
+
+def mobility_candidate(source, url, title):
+    """Allow only exact public ESC details or scholarship announcements."""
+    mode = source.get("mobility")
+    if mode == "esc":
+        return bool(re.fullmatch(r"/solidarity/opportunity/[0-9]+_en", urlsplit(url).path))
+    if mode == "study_au":
+        return bool(re.search(r"\bscholarship|\bbursary|\bfellowship|\bfunding|\bgrant", normalized(title)))
+    return False
+
+
+def mobility_evidence(source, body):
+    """Host location alone never establishes ESC sending-country eligibility."""
+    words = normalized(body)
+    if source.get("mobility") == "esc":
+        countries = re.search(r"looking for participants from\s+(.{1,1800}?)\s+activity topics", words)
+        if not countries or not re.search(r"\b(?:turkiye|turkey)\b", countries.group(1)):
+            return None
+        if not re.search(r"accommodation,? food and transport arrangements", words):
+            return None
+        return "Türkiye katılımcı ülkeleri arasında; gün, yol, konaklama, cep harçlığı ve vize ayrıca teyit edilmeli."
+    if source.get("mobility") == "study_au":
+        if not re.search(r"scholarship|bursary|fellowship|funding|grant", words):
+            return None
+        if not re.search(r"international students|international applicants|turkiye|turkey", words):
+            return None
+        return "Avustralya eğitim desteği; ülke uygunluğu, burs tutarı, eğitim/vize giderleri ve çalışma hakkı teyit edilmeli. İş garantisi değildir."
+    return None
 
 
 def collect_source(source, client, now, detail_failures=None):
@@ -253,6 +283,10 @@ def collect_source(source, client, now, detail_failures=None):
             robots.request_rate(AGENT) or robots.request_rate("*")):
         raise ValueError("robots_cadence_requires_adapter")
     listing = checked_page(fetch_text(client, source["url"]))
+    if source.get("mobility") == "esc" and not any(
+            mobility_candidate(source, url, title) for href, title in listing.links
+            if (url := safe_detail(source, href))):
+        raise ValueError("esc_listing_unverified")
     seen = set()
     attempts = 0
     result = []
@@ -260,10 +294,14 @@ def collect_source(source, client, now, detail_failures=None):
         if attempts >= MAX_DETAILS:
             break
         key = normalized(title)
-        if not (8 <= len(title) <= 240 and CIVIL.search(key) and not EXCLUDED.search(key)):
-            continue
         url = safe_detail(source, href)
         if not url or url in seen or not robots.can_fetch(AGENT, url):
+            continue
+        mode = source.get("mobility")
+        if mode:
+            if not mobility_candidate(source, url, title) or EXCLUDED.search(key):
+                continue
+        elif not (8 <= len(title) <= 240 and CIVIL.search(key) and not EXCLUDED.search(key)):
             continue
         seen.add(url)
         attempts += 1
@@ -274,15 +312,19 @@ def collect_source(source, client, now, detail_failures=None):
             words = normalized(name + "\n" + body)
             today = now.astimezone(ZoneInfo("Europe/Istanbul")).date()
             deadline = deadline_of(body, today)
-            if (not deadline or not CIVIL.search(words) or not OPEN.search(words)
-                    or not TARGET.search(words) or INELIGIBLE.search(words)
-                    or EXCLUDED.search(words) or len(name) > 240):
+            mobility_note = mobility_evidence(source, body) if mode else None
+            if (not deadline or not OPEN.search(words) or INELIGIBLE.search(words)
+                    or EXCLUDED.search(words) or len(name) > 240
+                    or (mode and not mobility_note)
+                    or (not mode and (not CIVIL.search(words) or not TARGET.search(words)))):
                 continue
             code = hashlib.sha256(url.rstrip("/").encode()).hexdigest()
             kind = source["kind"]
             evidence = ("Resmi duyuru; başvuru/öğrenci koşulları ayrıca teyit edilmeli."
                         if kind == "official" else
                         "İkincil kaynak; resmi ilan ve uygunluk henüz doğrulanmadı.")
+            if mobility_note:
+                evidence += " " + mobility_note
             if re.search(r"ogrenci topluluk|student club|proje koordinator", words):
                 evidence += " Topluluk/kurum üzerinden başvuru şartı olabilir."
             result.append(Opportunity(
@@ -307,7 +349,9 @@ def scan_public_notices(repo, now=None):
     """Rotate four source checks per collector invocation; no new scheduler."""
     now = now or datetime.now(timezone.utc)
     config = load_yaml("public_notices.yaml")
-    sources = config.get("sources", [])
+    today = now.astimezone(ZoneInfo("Europe/Istanbul")).date().isoformat()
+    sources = [source for source in config.get("sources", [])
+               if today >= str(source.get("available_after", "0001-01-01"))]
     metrics = {"checked": 0, "failures": 0, "found": 0, "new": 0}
     # Stage 1 deploys the reader before any production notice can be stored.
     if config.get("enabled") is not True or not sources:

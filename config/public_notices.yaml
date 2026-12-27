@@ -17,8 +17,12 @@ sources:
   - {id: abproje, name: AB Proje Yönetimi, url: "https://www.abprojeyonetimi.com/kategori/is-ilanlari/", kind: secondary}
   - {id: sanayi, name: Sanayi ve Teknoloji Bakanlığı, url: "https://www.sanayi.gov.tr/medya/duyurular", kind: official, detail_prefix: "/medya/duyurular/"}
   - {id: btk, name: BTK Akademi, url: "https://www.btkakademi.gov.tr/portal/activities?id=4157", kind: official, detail_prefix: "/portal/"}
+  - {id: esc, name: European Youth Portal ESC, url: "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", kind: official, detail_prefix: "/solidarity/opportunity/", mobility: esc, available_after: "2027-01-05"}
+  - {id: study_au, name: Study Australia, url: "https://www.studyaustralia.gov.au/en/tools-and-resources/news", kind: official, detail_prefix: "/en/tools-and-resources/news/", mobility: study_au}
 # Portals requiring a documented public feed/adapter (not scraped; never bypass login).
 pending:
   - {id: kariyerkapisi, url: "https://kariyerkapisi.gov.tr/", reason: "e-Devlet integration; public listing interface not verified"}
   - {id: iskur, url: "https://www.iskur.gov.tr/", reason: "public listing endpoint not verified"}
   - {id: ogrenci-firsat-radari, reason: "Separate existing user automation, not a public website"}
+  - {id: study_au_course_search, url: "https://search.studyaustralia.gov.au/", reason: "Course and scholarship search requires a verified listing adapter; not treated as a funded offer or a job"}
+  - {id: ulusal_ajans_tca, url: "https://www.ua.gov.tr/", reason: "Official TCA calendar public endpoint returned 404; SALTO and SUBU already checked"}
