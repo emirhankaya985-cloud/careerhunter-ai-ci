@@ -35,9 +35,16 @@ Template: data/startup_companies_template.csv
     python -m careerhunter startup import --file path/to/companies.csv
     python -m careerhunter startup list --limit 100
 
-Imports go to data/startup_intelligence.db (local SQLite) by design. The command
-does not use DATABASE_URL, Neon, Render, or the production ATS database.
-The existing hourly schedule is unchanged. Imports are manual and on-demand.
+Imports go to CareerHunter's configured opportunities repository through
+create_repository(): production PostgreSQL when DATABASE_URL is configured,
+otherwise the local CareerHunter SQLite database. Prospects are stored as
+discovered opportunities with startup: IDs; they do not become verified job
+vacancies and do not alter the jobs table.
+
+The checked-in initial dataset is data/startup_companies_seed.csv. The
+startup-seed GitHub Actions workflow imports it into the configured production
+database when the seed file changes on main, and can also be started manually.
+Upserts are idempotent. No outreach, applications, or notifications are sent.
 
 ## Scoring
 
@@ -63,3 +70,15 @@ not a verified vacancy. Manual review is required before contact or application.
 The source-specific import is not an autonomous web crawler. Automated Crunchbase
 API ingestion requires a separately licensed API package and credentials. This
 implementation remains zero-cost and does not pretend those credentials exist.
+
+
+## Initial seed dataset
+
+`data/startup_companies_seed.csv` contains 30 company-level prospects:
+10 Crunchbase profiles, 15 names listed in the September 2025 TRAI map, and
+5 Startups.watch 2026 listings. The sources are not equivalent in detail:
+Crunchbase records use company profile URLs; TRAI records cite the ecosystem map;
+Startups.watch records cite public startup profile IDs, whose detailed pages
+require login. Where a website, location, funding date, or hiring signal was not
+verified, the corresponding field is intentionally blank. A prospect score is
+a research priority, not evidence of an open role.
