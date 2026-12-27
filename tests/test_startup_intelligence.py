@@ -101,3 +101,15 @@ def test_json_import_and_invalid_row_accounting(tmp_path):
     stats = import_export(repo, path, today=date(2026, 12, 28))
     assert stats == {"rows_read": 2, "imported": 1, "updated": 0, "invalid": 1}
     assert len(list_startups(repo)) == 1
+
+
+def test_checked_in_seed_dataset_has_30_source_attributed_prospects():
+    from pathlib import Path
+    from careerhunter.startup_intelligence import _records
+
+    seed = Path(__file__).resolve().parents[2] / "data" / "startup_companies_seed.csv"
+    records = _records(seed)
+    assert len(records) == 30
+    assert {row["source"] for row in records} == {"Crunchbase", "TRAI", "Startups.watch"}
+    assert all(row["company"] and row["source_url"] for row in records)
+    assert all(not row["hiring_signals"] for row in records)
