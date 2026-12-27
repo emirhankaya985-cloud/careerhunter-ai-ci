@@ -107,7 +107,7 @@ def test_checked_in_seed_dataset_has_30_source_attributed_prospects():
     from pathlib import Path
     from careerhunter.startup_intelligence import _records
 
-    seed = Path(__file__).resolve().parents[2] / "data" / "startup_companies_seed.csv"
+    seed = Path(__file__).resolve().parents[1] / "data" / "startup_companies_seed.csv"
     records = _records(seed)
     assert len(records) == 30
     assert {row["source"] for row in records} == {"Crunchbase", "TRAI", "Startups.watch"}
