@@ -376,3 +376,37 @@ def test_postgresql_public_notice_insert_and_refresh_receipts():
     repo = DatabaseRepository(os.environ["TEST_DATABASE_URL"])
     _public_notice_fixture(repo)
     repo.engine.dispose()
+
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_private_candidate_patch_migration(monkeypatch):
+    import json
+    from pathlib import Path
+
+    from sqlalchemy import create_engine, text
+
+    from careerhunter.personal_profile import load_match_profile
+
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+    if engine.url.database != "careerhunter_ci":
+        engine.dispose()
+        pytest.skip("Migration fixture requires the disposable CI database")
+    migration = (
+        Path(__file__).resolve().parents[1] / "docs/migrations/005_candidate_profile_patch.sql"
+    ).read_text(encoding="utf-8")
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_JSON", json.dumps({
+        "skills": ["Python"], "target_roles": ["Junior Software Engineer"],
+    }))
+    try:
+        with engine.begin() as conn:
+            for statement in migration.split(";"):
+                if statement.strip():
+                    conn.execute(text(statement))
+            conn.execute(text(
+                "INSERT INTO public.careerhunter_candidate_profile_patch (id, patch_json) "
+                "VALUES (1, :patch) ON CONFLICT (id) DO UPDATE SET patch_json=excluded.patch_json"
+            ), {"patch": json.dumps({"add": {"skills": ["SQL"]}})})
+        assert load_match_profile(engine)["skills"] == ["Python", "SQL"]
+    finally:
+        engine.dispose()

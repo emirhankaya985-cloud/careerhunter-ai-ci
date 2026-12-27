@@ -94,7 +94,9 @@ class Orchestrator:
         known = {c["name"] for c in companies}
         companies = companies + [c for c in discovery_companies(stats.started_at)
                                  if c["name"] not in known]
-        profile = load_match_profile()
+        profile = load_match_profile(
+            self.repo.engine if isinstance(self.repo, DatabaseRepository) else None
+        )
         profile = dict(profile)
         batch = tuple(dict.fromkeys(("TR", *country_batch(stats.started_at))))
         focus = set(batch)
