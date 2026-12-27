@@ -153,6 +153,22 @@ class Orchestrator:
             except Exception as exc:
                 print(f"Unemployment Center: failed ({type(exc).__name__})")
                 errors.append("Unemployment Center: discovery failed")
+        # Shipped in Turkey is partial employer discovery only. Never use
+        # aggregate listings as jobs, infer closures, or retry blocked access.
+        if not dry_run and os.getenv("GITHUB_EVENT_NAME") == "schedule" and os.getenv("GITHUB_ACTIONS") == "true":
+            from .shipped_in_turkey import discover as discover_shipped
+            try:
+                extra, metrics = discover_shipped(companies, jobs, stats.started_at.hour)
+                scored = [matcher.score(attest_collected(j)) for j in extra]
+                added = self.repo.upsert_jobs(scored) if scored else 0
+                stats.jobs_new += added
+                jobs.extend(scored)
+                print(f"Shipped in Turkey: {metrics}, new={added}")
+                if metrics["failures"]:
+                    errors.append("Shipped in Turkey: partial discovery")
+            except Exception as exc:
+                print(f"Shipped in Turkey: failed ({type(exc).__name__})")
+                errors.append("Shipped in Turkey: discovery failed")
         # Public civilian announcements remain distinct from ATS jobs and
         # never enter score, LLM, email discovery, or manual applications.
         if (not dry_run and os.getenv("GITHUB_ACTIONS") == "true"
