@@ -111,12 +111,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"F6S programs: {len(items)}")
         return 0
     if args.command == "startup":
-        from .database import DatabaseRepository
         from .startup_intelligence import import_export, list_startups
-        # Isolated local store: never follows DATABASE_URL into production Neon.
-        startup_db = project_path("data", "startup_intelligence.db")
-        startup_db.parent.mkdir(parents=True, exist_ok=True)
-        repo = DatabaseRepository("sqlite:///" + startup_db.resolve().as_posix())
+        # Startup prospects share CareerHunter's configured opportunities store.
+        # This keeps discoveries persistent in production PostgreSQL when DATABASE_URL is set.
+        repo = create_repository(db_path)
         if args.startup_command == "import":
             try:
                 stats = import_export(repo, args.file)
