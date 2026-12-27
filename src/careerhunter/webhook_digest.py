@@ -95,33 +95,34 @@ def run_digest(daily_limit: int = 5, min_score: float = 85.0) -> dict[str, Any]:
     to_addr = os.environ["CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT"].strip()
     today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    slot_name = "owner_webhook_digest"
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS owner_webhook_digest_log (
-                    job_key TEXT PRIMARY KEY,
-                    sent_date TEXT NOT NULL,
-                    sent_at TEXT NOT NULL,
-                    company TEXT NOT NULL DEFAULT '',
-                    title TEXT NOT NULL DEFAULT '',
-                    score REAL NOT NULL DEFAULT 0
-                )
-                """
+                "SELECT started_at, jobs_processed, error FROM runs WHERE slot = %s AND status = 'sent'",
+                (slot_name,),
             )
-            cur.execute("SELECT COUNT(*) FROM owner_webhook_digest_log WHERE sent_date = %s", (today_utc,))
-            sent_today = int(cur.fetchone()[0])
+            past_runs = cur.fetchall()
+            sent_today = 0
+            already_sent: set[str] = set()
+            for started_at, count, meta_raw in past_runs:
+                if str(started_at or "").startswith(today_utc):
+                    sent_today += int(count or 0)
+                if meta_raw:
+                    try:
+                        meta = json.loads(meta_raw)
+                        for k in meta.get("sent_keys", []):
+                            already_sent.add(str(k))
+                    except Exception:
+                        pass
+
             remaining = max(0, daily_limit - sent_today)
             if remaining == 0:
                 print(f"Daily quota reached ({sent_today}/{daily_limit}); skipping.")
                 return {"status": "quota_reached", "sent_today": sent_today, "sent_now": 0}
 
-            cur.execute("SELECT job_key FROM owner_webhook_digest_log")
-            already_sent = {row[0] for row in cur.fetchall()}
-
             cur.execute("SELECT payload FROM jobs")
             raw_payloads = [row[0] for row in cur.fetchall()]
-        conn.commit()
 
     chosen = select_candidates(raw_payloads, already_sent, remaining, min_score=min_score)
     if not chosen:
@@ -141,17 +142,16 @@ def run_digest(daily_limit: int = 5, min_score: float = 85.0) -> dict[str, Any]:
 
     http_status = post_with_retry(webhook, payload, attempts=3)
     now_iso = datetime.now(timezone.utc).isoformat()
+    meta_json = json.dumps({"sent_keys": [c["key"] for c in chosen]})
     with psycopg.connect(db_url) as conn:
         with conn.cursor() as cur:
-            for c in chosen:
-                cur.execute(
-                    """
-                    INSERT INTO owner_webhook_digest_log (job_key, sent_date, sent_at, company, title, score)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (job_key) DO NOTHING
-                    """,
-                    (c["key"], today_utc, now_iso, c["company"], c["title"], c["score"]),
-                )
+            cur.execute(
+                """
+                INSERT INTO runs (slot, started_at, finished_at, jobs_processed, jobs_new, jobs_closed, llm_calls, llm_tokens, llm_cost_usd, status, error)
+                VALUES (%s, %s, %s, %s, %s, 0, 0, 0, 0.0, 'sent', %s)
+                """,
+                (slot_name, now_iso, now_iso, len(chosen), len(chosen), meta_json),
+            )
         conn.commit()
 
     print(f"HTTPS Webhook HTTP: {http_status} | sent_now={len(chosen)} | sent_today={sent_today + len(chosen)}/{daily_limit}")
