@@ -71,10 +71,21 @@ jobs:
 
           with psycopg.connect(db_url) as conn:
               with conn.cursor() as cur:
-                  cur.execute(
-                      "SELECT company, title, score, job_url FROM jobs WHERE score >= 85 ORDER BY first_seen_at DESC LIMIT 5"
-                  )
-                  rows = cur.fetchall()
+                  cur.execute("SELECT payload FROM jobs")
+                  raw_rows = cur.fetchall()
+
+          matches = []
+          for (p,) in raw_rows:
+              item = p if isinstance(p, dict) else json.loads(p)
+              sc = item.get("fit_score") or item.get("match_score") or item.get("score") or 0
+              try:
+                  sc = float(sc)
+              except (TypeError, ValueError):
+                  sc = 0.0
+              if sc >= 85:
+                  matches.append((sc, item.get("company", ""), item.get("title", ""), item.get("job_url", "")))
+          matches.sort(key=lambda x: x[0], reverse=True)
+          rows = [(c, t, sc, u) for sc, c, t, u in matches[:5]]
 
           if not rows:
               print("No 85+ matches to email.")
