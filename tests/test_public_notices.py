@@ -212,3 +212,53 @@ def test_valid_zero_results_not_an_error():
     client, _ = client_for(listing="<html><main><h1>No current announcements</h1></main></html>")
     with client:
         assert collect_source(SOURCE, client, NOW) == []
+
+
+@pytest.mark.parametrize('country,expected', [('Türkiye', 1), ('Turkey', 1), ('France', 0)])
+def test_esc_requires_sending_country_not_host(country, expected):
+    src = {**SOURCE, 'mobility': 'esc', 'detail_prefix': '/solidarity/opportunity/'}
+    listing = '<a href="/solidarity/opportunity/123_en">Read more</a>'
+    detail = ('<article><h1>Community volunteering</h1>Activity location: Türkiye. '
+              'Accommodation, food and transport arrangements: housing provided. '
+              f'Looking for participants from Austria, {country} Activity topics Education. '
+              'Application deadline: 15/01/2027 12:00.</article>')
+    client, requested = client_for(listing=listing, detail=detail)
+    with client:
+        items = collect_source(src, client, NOW)
+    assert len(items) == expected
+    assert len(requested) == 3
+    if items:
+        assert 'Türkiye katılımcı ülkeleri arasında' in items[0].notes
+        assert items[0].fit_score is None
+
+
+def test_study_au_only_funding_and_future_deadline():
+    src = {**SOURCE, 'mobility': 'study_au'}
+    listing = ('<a href="/notices/visa/">Student visa changes</a>'
+               '<a href="/notices/scholarship/">International scholarship</a>')
+    detail = ('<article><h1>International scholarship</h1>Funding for international students. '
+              'Application deadline: 30 January 2027.</article>')
+    client, requested = client_for(listing=listing, detail=detail)
+    with client:
+        items = collect_source(src, client, NOW)
+    assert len(items) == 1
+    assert 'İş garantisi değildir' in items[0].notes
+    assert not any('/visa/' in u for u in requested)
+
+
+def test_portal_maintenance_defers_without_network_or_writes(monkeypatch):
+    from careerhunter import public_notices as module
+    monkeypatch.setattr(module, 'load_yaml', lambda _: {
+        'enabled': True, 'sources': [{**SOURCE, 'available_after': '2027-01-05'}]})
+    def forbidden(*a, **kw):
+        pytest.fail('Scheduled maintenance should not make any request')
+    monkeypatch.setattr(module.httpx, 'Client', forbidden)
+    assert scan_public_notices(None, NOW) == {'checked': 0, 'failures': 0, 'found': 0, 'new': 0}
+
+
+def test_esc_empty_public_shell_does_not_claim_success():
+    src = {**SOURCE, 'mobility': 'esc', 'detail_prefix': '/solidarity/opportunity/'}
+    client, requested = client_for(listing='<main>Planned maintenance</main>')
+    with client, pytest.raises(ValueError, match='esc_listing_unverified'):
+        collect_source(src, client, NOW)
+    assert len(requested) == 2
