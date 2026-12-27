@@ -90,7 +90,7 @@ def test_replacement_lever_success_retires_wrong_greenhouse_without_deleting(
     monkeypatch.setattr(orchestration, "SOURCE_CLASSES", {"lever": Lever})
     monkeypatch.setattr(orchestration, "load_yaml", yaml)
     monkeypatch.setattr(orchestration, "load_match_profile",
-                        lambda: {"skills": ["Python"], "target_roles": ["Junior Python Developer"],
+                        lambda _engine=None: {"skills": ["Python"], "target_roles": ["Junior Python Developer"],
                                  "target_countries": ["Türkiye"]})
     monkeypatch.setattr(orchestration, "attest_collected", lambda job: job)
     monkeypatch.setattr(orchestration, "build_company_signals", lambda jobs: [])
