@@ -32,6 +32,12 @@ def parser() -> argparse.ArgumentParser:
     contact_update.add_argument("--id", required=True)
     contact_update.add_argument("--status", required=True)
     contact_commands.add_parser("list")
+    f6s = commands.add_parser("f6s", help="Import and review authorized F6S program exports")
+    f6s_commands = f6s.add_subparsers(dest="f6s_command", required=True)
+    f6s_import = f6s_commands.add_parser("import", help="Import an F6S CSV or JSON export")
+    f6s_import.add_argument("--file", required=True, type=Path)
+    f6s_list = f6s_commands.add_parser("list", help="List imported F6S programs")
+    f6s_list.add_argument("--limit", type=int, default=100)
     return root
 
 
@@ -75,7 +81,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{updated.person_id}: {updated.status}")
             return 0
         for contact in repo.list_contacts():
-            print(f"{contact.person_id}\t{contact.status}\t{contact.name}\t{contact.company}")
+            print(f"{contact.person_id}\\t{contact.status}\\t{contact.name}\\t{contact.company}")
+        return 0
+    if args.command == "f6s":
+        from .f6s_import import import_export, list_f6s
+        repo = create_repository(db_path)
+        if args.f6s_command == "import":
+            try:
+                stats = import_export(repo, args.file)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                print(f"F6S import failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 1
+            print(" ".join(f"{key}={value}" for key, value in stats.items()))
+            return 0 if stats["invalid"] == 0 else 2
+        if args.limit < 1 or args.limit > 1000:
+            print("--limit must be between 1 and 1000", file=sys.stderr)
+            return 2
+        items = list_f6s(repo, limit=args.limit)
+        for item in items:
+            print(f"{item.opportunity_id}\\t{item.title}\\t{item.company}\\t{item.job_url}")
+            if item.notes:
+                print("  " + item.notes.replace("\\n", " | "))
+        print(f"F6S programs: {len(items)}")
         return 0
     if args.command == "migrate-sqlite":
         counts = import_legacy_sqlite(args.source, create_repository(db_path))
@@ -98,4 +125,3 @@ def main(argv: list[str] | None = None) -> int:
     for name, ok in checks.items():
         print(f"{'OK' if ok else 'FAIL'} {name}")
     return 0 if all(checks.values()) else 1
-
