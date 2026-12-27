@@ -38,6 +38,12 @@ def parser() -> argparse.ArgumentParser:
     f6s_import.add_argument("--file", required=True, type=Path)
     f6s_list = f6s_commands.add_parser("list", help="List imported F6S programs")
     f6s_list.add_argument("--limit", type=int, default=100)
+    startup = commands.add_parser("startup", help="Import and review startup employer research")
+    startup_commands = startup.add_subparsers(dest="startup_command", required=True)
+    startup_import = startup_commands.add_parser("import", help="Import an authorized company CSV or JSON file")
+    startup_import.add_argument("--file", required=True, type=Path)
+    startup_list = startup_commands.add_parser("list", help="List potential startup employers")
+    startup_list.add_argument("--limit", type=int, default=100)
     return root
 
 
@@ -103,6 +109,29 @@ def main(argv: list[str] | None = None) -> int:
             if item.notes:
                 print("  " + item.notes.replace("\\n", " | "))
         print(f"F6S programs: {len(items)}")
+        return 0
+    if args.command == "startup":
+        from .database import DatabaseRepository
+        from .startup_intelligence import import_export, list_startups
+        # Isolated local store: never follows DATABASE_URL into production Neon.
+        startup_db = project_path("data", "startup_intelligence.db")
+        startup_db.parent.mkdir(parents=True, exist_ok=True)
+        repo = DatabaseRepository("sqlite:///" + startup_db.resolve().as_posix())
+        if args.startup_command == "import":
+            try:
+                stats = import_export(repo, args.file)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                print(f"Startup import failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 1
+            print(" ".join(f"{key}={value}" for key, value in stats.items()))
+            return 0 if stats["invalid"] == 0 else 2
+        if args.limit < 1 or args.limit > 1000:
+            print("--limit must be between 1 and 1000", file=sys.stderr)
+            return 2
+        items = list_startups(repo, limit=args.limit)
+        for item in items:
+            print(f"{item.fit_score or 0:03d}\\t{item.company}\\t{item.job_url or ''}\\t{item.opportunity_id}")
+        print(f"Potential employers: {len(items)}")
         return 0
     if args.command == "migrate-sqlite":
         counts = import_legacy_sqlite(args.source, create_repository(db_path))
