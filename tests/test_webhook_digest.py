@@ -1,5 +1,5 @@
 import unittest
-from careerhunter.webhook_digest import job_dedup_key, post_with_retry, select_candidates
+from careerhunter.webhook_digest import post_with_retry, select_candidates
 
 
 class _FakeResp:
