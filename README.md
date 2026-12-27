@@ -91,3 +91,22 @@ unchanged.
 
 See [v2 operator guide](docs/V2_OPERATOR_RUNBOOK.md). All optional runtime
 secrets belong in Render environment and must never be committed.
+
+
+## F6S startup opportunities
+
+CareerHunter can import user-authorized F6S program exports into the persistent
+opportunities CRM without mixing them with ATS jobs:
+
+```bash
+python -m careerhunter f6s import --file path/to/f6s-programs.csv
+python -m careerhunter f6s list --limit 100
+```
+
+F6S programs are deduplicated under `f6s:` IDs. Expired dated listings are
+skipped; Türkiye eligibility, company requirements and funding/equity terms
+remain unverified until checked against the program rules. The importer does
+not scrape F6S, bypass its anti-bot controls, sign in, or submit applications.
+The current hourly ATS workflow is unchanged. See
+[docs/F6S_INTEGRATION.md](docs/F6S_INTEGRATION.md) for the source limitation,
+accepted fields and import contract.
