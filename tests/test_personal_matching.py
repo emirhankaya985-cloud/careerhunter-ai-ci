@@ -294,3 +294,65 @@ def test_security_role_can_score_when_profile_has_explicit_security_evidence():
     scored = matcher.score(role)
     assert scored.match_score >= 70
     assert "Güvenlik alanı için profilde açık beceri veya deneyim kanıtı yok" not in scored.gaps
+
+
+def test_private_profile_patch_preserves_base_and_corrects_explicit_facts(monkeypatch):
+    original = sample() | {
+        "education": "Current degree",
+        "expected_graduation": "2027",
+        "languages": ["English (B1)", "Turkish"],
+        "experience": ["Example internship"],
+        "unrelated_private_setting": "preserved",
+    }
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_JSON", json.dumps(original))
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_PATCH_JSON", json.dumps({
+        "set": {
+            "expected_graduation": "2028-01",
+            "languages": ["English (C1 self-assessed; B1 certificate)", "Turkish"],
+        },
+        "add": {
+            "skills": ["python", "Digital Circuit Design"],
+            "target_roles": ["Junior Electronics Engineer"],
+            "experience": ["Independent projects"],
+        },
+    }))
+    result = load_match_profile()
+    assert result["skills"] == original["skills"] + ["Digital Circuit Design"]
+    assert result["target_roles"] == original["target_roles"] + ["Junior Electronics Engineer"]
+    assert result["experience"] == ["Example internship", "Independent projects"]
+    assert result["expected_graduation"] == "2028-01"
+    assert result["languages"][0] == "English (C1 self-assessed; B1 certificate)"
+    assert result["unrelated_private_setting"] == "preserved"
+    assert original["experience"] == ["Example internship"]
+
+
+@pytest.mark.parametrize("patch", [
+    {"set": {"professional_years": "9"}},
+    {"add": {"skills": "Python"}},
+    {"add": {"credentials": ["example"]}},
+    {"set": {"languages": []}, "unknown": {}},
+    {"set": {"education": 1}},
+])
+def test_private_profile_patch_rejects_unknown_or_invalid_values(monkeypatch, patch):
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_JSON", json.dumps(sample()))
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_PATCH_JSON", json.dumps(patch))
+    with pytest.raises(ValueError, match="profile"):
+        load_match_profile()
+
+
+def test_private_profile_patch_bounds_new_items_without_losing_base(monkeypatch):
+    original = sample() | {"skills": [f"skill-{i}" for i in range(69)]}
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_JSON", json.dumps(original))
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_PATCH_JSON", json.dumps({
+        "add": {"skills": ["SKILL-0", "new-1", "new-2"]},
+    }))
+    assert load_match_profile()["skills"] == original["skills"] + ["new-1"]
+
+
+def test_private_profile_patch_cannot_replace_missing_production_base(monkeypatch):
+    monkeypatch.delenv("CAREERHUNTER_PROFILE_JSON", raising=False)
+    monkeypatch.setenv("CAREERHUNTER_PROFILE_PATCH_JSON", '{"add":{"skills":["Python"]}}')
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    with pytest.raises(RuntimeError, match="not configured"):
+        load_match_profile()
