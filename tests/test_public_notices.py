@@ -262,3 +262,44 @@ def test_esc_empty_public_shell_does_not_claim_success():
     with client, pytest.raises(ValueError, match='esc_listing_unverified'):
         collect_source(src, client, NOW)
     assert len(requested) == 2
+
+@pytest.mark.parametrize("barrier,reason", [
+    (401, "http_401"), (403, "http_403"), (429, "http_429"),
+    (200, "access_interstitial"),
+])
+def test_partial_source_keeps_verified_notices_and_stops_at_barrier(
+        monkeypatch, capsys, tmp_path, barrier, reason):
+    """A failed detail must not discard previously verified items or probe past denial."""
+    from careerhunter import public_notices as module
+    repo = DatabaseRepository("sqlite:///" + str(tmp_path / "partial.db"))
+    listing = "".join(
+        f'<a href="/notices/{name}/">Üniversite öğrenci burs başvurusu {name}</a>'
+        for name in ("first", "barrier", "third")
+    )
+    requested = []
+    now = utc_now()
+    future = (now + timedelta(days=30)).strftime("%d.%m.%Y")
+    valid_detail = DETAIL.replace("11 Şubat 2027", future)
+
+    def handler(req):
+        requested.append(req.url.path)
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow:")
+        if req.url.path == "/notices/":
+            return httpx.Response(200, headers={"content-type": "text/html"}, text=listing)
+        if req.url.path == "/notices/barrier/":
+            return httpx.Response(barrier, headers={"content-type": "text/html"},
+                                  text="<html><h1>Request Rejected</h1></html>")
+        return httpx.Response(200, headers={"content-type": "text/html"}, text=valid_detail)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(module, "load_yaml", lambda _: {"enabled": True, "sources": [SOURCE]})
+    monkeypatch.setattr(module.httpx, "Client", lambda **_: client)
+    assert scan_public_notices(repo, now) == {
+        "checked": 1, "failures": 1, "found": 1, "new": 1}
+    assert requested == ["/robots.txt", "/notices/", "/notices/first/", "/notices/barrier/"]
+    notices = repo.list_public_notices()
+    assert len(notices) == 1
+    assert str(notices[0].job_url) == "https://example.test/notices/first/"
+    assert repo.list_jobs() == [] and repo.list_opportunities() == []
+    assert f"fixture status=partial reasons={reason} found=1" in capsys.readouterr().out
