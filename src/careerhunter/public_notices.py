@@ -334,12 +334,24 @@ def collect_source(source, client, now, detail_failures=None):
             ))
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {401, 403, 429}:
-                raise
+                # Stop requesting this source at the first access barrier. Preserve
+                # already verified records when the caller tracks partial failures.
+                if detail_failures is None:
+                    raise
+                detail_failures.append(failure_code(exc))
+                break
             if exc.response.status_code not in {404, 410} and detail_failures is not None:
                 detail_failures.append(failure_code(exc))
         except (httpx.HTTPError, ValueError) as exc:
+            reason = failure_code(exc)
             if detail_failures is not None:
-                detail_failures.append(failure_code(exc))
+                detail_failures.append(reason)
+            if reason == "access_interstitial":
+                # An explicit verification/access page is also a source barrier.
+                # Never keep probing further details after such a response.
+                if detail_failures is None:
+                    raise
+                break
         if attempts >= MAX_DETAILS:
             break
     return result
