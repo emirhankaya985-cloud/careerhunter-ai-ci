@@ -25,10 +25,36 @@ SKILL_ALIASES = {
     "AI Automation": ("ai automation", "workflow automation", "automated workflows"),
     "Docker": ("docker", "containerization"),
     "Playwright": ("playwright", "browser automation"),
-    "REST API": ("rest api", "restful", "api development"),
+    "REST API": ("rest api", "restful", "restful services", "rest apis", "api development"),
     "RAG": ("retrieval augmented generation", "rag"),
     "JavaScript": ("javascript", "typescript", "node.js"),
-    "Data Analysis": ("data analysis", "data analytics", "pandas"),
+    "Data Analysis": ("data analysis", "data analytics", "pandas",
+                      "analyze and interpret data", "analyzing and interpreting data",
+                      "analyse and interpret data", "analyze data", "analyse data"),
+    "Data Validation": ("data validation", "data quality checks", "validate data"),
+    "LLM workflows": ("llm workflows", "llm agents", "large language models",
+                      "agentic workflows", "llm applications"),
+    "GitHub Actions": ("github actions",),
+    "CI/CD": ("ci/cd", "continuous integration", "continuous delivery"),
+    "Software Testing": ("software testing", "unit testing", "integration testing",
+                         "automated testing", "test automation", "pytest"),
+    "Test Automation": ("test automation", "automated testing", "pytest"),
+    "Workflow Orchestration": ("workflow orchestration", "workflow automation",
+                               "automated workflows"),
+    "Product Prototyping": ("product prototyping", "technical product prototyping",
+                            "prototype development"),
+    "Java": ("java",),
+    "Embedded Systems": ("embedded systems", "embedded software", "microcontrollers"),
+    "Signal Processing": ("signal processing", "digital signal processing"),
+    "Digital Circuit Design": ("digital circuit design", "digital circuits"),
+    "Electronic Circuits": ("electronic circuits", "electronics design"),
+    "Microprocessors": ("microprocessors", "microprocessor"),
+    "C#": ("c#", "c sharp"),
+    "Unity": ("unity", "unity3d"),
+    "React": ("react", "react.js", "reactjs"),
+    "Kubernetes": ("kubernetes", "k8s"),
+    "Photoshop": ("photoshop",),
+    "Illustrator": ("illustrator",),
     "C++": ("c++", "cpp", "c plus plus"),
     "ROS": ("ros", "ros 2", "ros2", "robot operating system"),
     "ROS 2": ("ros 2", "ros2", "robot operating system"),
@@ -46,7 +72,14 @@ ROLE_FAMILIES = (
       "quality assurance", "test mühendisi", "sdet", "rpa"),
      ("Automation", "QA")),
     (("technical support", "technical operations", "support engineer",
-      "solutions engineer"), ("Technical Support",)),
+      "solutions engineer", "forward deployed engineer", "forward-deployed engineer",
+      "implementation engineer"), ("Technical Support", "Solutions", "Forward Deployed",
+                                    "Forward-Deployed", "Implementation")),
+    (("product specialist", "product analyst", "product operations", "ai product engineer",
+      "ai native product engineer", "ai-native product engineer", "technical product specialist"),
+     ("Product Specialist", "Product Analyst", "Product Operations", "Product Engineer")),
+    (("ai evaluator", "ai evaluation", "ai trainer", "ai quality analyst"),
+     ("AI Evaluator", "AI Evaluation", "AI Trainer", "AI Quality")),
     (("data engineer", "data analyst", "data scientist", "veri analisti", "veri bilimci"), ("Data", "Veri")),
     (("electrical engineer", "electronics engineer", "embedded software", "firmware",
       "industrial automation", "elektrik mühendisi", "elektronik mühendisi",
@@ -56,6 +89,23 @@ ROLE_FAMILIES = (
       "autonomous software engineer", "control systems engineer", "mechatronics engineer"),
      ("Robotics", "Autonomous", "Control Systems", "Mechatronics")),
 )
+
+
+# Closely overlapping names count once for scoring, but keep matched labels.
+_SKILL_LOOKUP = {name.casefold(): aliases for name, aliases in SKILL_ALIASES.items()}
+_SKILL_GROUPS = {
+    "sql": "sql", "postgresql": "sql",
+    "api": "api", "rest api": "api",
+    "ros": "ros", "ros 2": "ros",
+    "github": "github", "github actions": "github",
+    "software testing": "software testing", "test automation": "software testing",
+    "ai automation": "workflow automation", "workflow orchestration": "workflow automation",
+}
+
+
+def _skill_group(name: str) -> str:
+    key = name.casefold()
+    return _SKILL_GROUPS.get(key, key)
 
 
 _SECURITY_DOMAIN_TITLE = re.compile(
@@ -155,17 +205,32 @@ class RuleBasedMatcher:
             job.experience_level = "unknown"
             experience_points = 13
 
-        declared = list(dict.fromkeys(
-            str(skill).strip() for skill in self.profile.get("skills", []) if str(skill).strip()
-        ))
+        declared_by_key = {}
+        for skill in self.profile.get("skills", []):
+            label = str(skill).strip()
+            if label:
+                declared_by_key.setdefault(fold(label), label)
+        declared = list(declared_by_key.values())
         matched = [
             skill for skill in declared if any(
                 _contains(text, alias)
-                for alias in SKILL_ALIASES.get(skill, (skill.casefold(),))
+                for alias in _SKILL_LOOKUP.get(fold(skill), (fold(skill),))
             )
         ]
-        denom = min(5, max(1, len(declared)))
-        technical = round(35 * min(len(matched) / denom, 1))
+        matched_groups = {_skill_group(skill) for skill in matched}
+        if self.prioritize_turkiye:
+            # Use detected listing technologies, not total portfolio length.
+            # A three-skill floor prevents one keyword from earning full credit.
+            detected_groups = {
+                _skill_group(skill)
+                for skill, aliases in SKILL_ALIASES.items()
+                if any(_contains(text, alias) for alias in aliases)
+            } | matched_groups
+            denom = min(5, max(3, len(detected_groups)))
+            technical = round(35 * min(len(matched_groups) / denom, 1))
+        else:
+            denom = min(5, max(1, len({_skill_group(skill) for skill in declared})))
+            technical = round(35 * min(len(matched_groups) / denom, 1))
 
         roles = [str(role).casefold() for role in self.profile.get("target_roles", [])]
         matched_family = False
@@ -274,6 +339,31 @@ class RuleBasedMatcher:
             "completed bachelor’s degree required", "mezuniyet şartı",
             "degree in computer science is required", "degree in software engineering is required",
         ))
+        student_welcome = any(_contains(requirement_text, phrase) for phrase in (
+            "final-year students", "final year students", "current students",
+            "degree in progress", "son sınıf öğrencileri",
+        ))
+        listed_degree = bool(re.search(
+            r"(?:requirements|qualifications|what (?:we(?:'|’)re|we are) looking for)"
+            r"\s*:\s*(?:a\s+)?(?:university|bachelor(?:'s|’s)?) degree\b",
+            requirement_text,
+        ))
+        degree_completed = degree_completed or (listed_degree and not student_welcome)
+        product_experience_required = bool(re.search(
+            r"\b(?:at least|minimum(?: of)?|requires?)\s+\d{1,2}\+?\s+years?"
+            r"\s+(?:of\s+)?experience\s+(?:in|with|as)\s+"
+            r"(?:product management|(?:a\s+)?product manager|(?:a\s+)?product specialist)\b",
+            requirement_text,
+        ))
+        product_experience_evidence = any(
+            re.search(r"\b(?:professional product management experience|product manager at)\b",
+                      fold(str(item)))
+            for item in self.profile.get("experience", [])
+        )
+        wider_domestic_review = domestic and any(
+            _contains(fold(str(item)), "relocation subject to confirmation")
+            for item in self.profile.get("work_preferences", [])
+        )
         fee = any(_contains(requirement_text, phrase) for phrase in (
             "application fee of", "fee is required to apply", "başvuru ücreti zorunludur",
         ))
@@ -307,12 +397,19 @@ class RuleBasedMatcher:
         elif three_year_min or (mid_level_title and not (entry_years or junior_evidence)):
             job.experience_level = "mid"
             total, gate_reason = min(total, 69), "Yeni mezun düzeyine uygun deneyim kanıtı bulunamadı"
+        elif product_experience_required and not product_experience_evidence:
+            total, gate_reason = min(total, 69), "Profesyonel ürün yönetimi deneyimi doğrulanmalı"
         elif not remote and not local_city:
-            total, gate_reason = min(total, 49), "Türkiye uzaktan veya İstanbul/Sakarya yerel uyumu yok"
+            if wider_domestic_review:
+                total, gate_reason = min(total + 8, 69), "Şehir değişikliği / taşınma koşulu doğrulanmalı"
+            else:
+                total, gate_reason = min(total, 49), "Türkiye uzaktan veya İstanbul/Sakarya yerel uyumu yok"
         elif not (explicit_turkey or domestic or global_scope) or degree_completed:
             total, gate_reason = min(total, 69), "Türkiye’de çalışma ya da tamamlanmış diploma şartı doğrulanmalı"
         elif career_points != 20:
             total, gate_reason = min(total, 59), "Hedef meslek ailesi doğrulanmadı"
+        elif not matched_groups:
+            total, gate_reason = min(total, 69), "İlanda doğrulanmış beceri eşleşmesi bulunamadı"
         job.match_score = min(100, max(0, total))
         job.skills_required = matched
         job.score_reasons = [
