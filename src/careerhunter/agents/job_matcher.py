@@ -408,8 +408,6 @@ class RuleBasedMatcher:
             total, gate_reason = min(total, 69), "Türkiye’de çalışma ya da tamamlanmış diploma şartı doğrulanmalı"
         elif career_points != 20:
             total, gate_reason = min(total, 59), "Hedef meslek ailesi doğrulanmadı"
-        elif not matched_groups:
-            total, gate_reason = min(total, 69), "İlanda doğrulanmış beceri eşleşmesi bulunamadı"
         job.match_score = min(100, max(0, total))
         job.skills_required = matched
         job.score_reasons = [
@@ -430,6 +428,8 @@ class RuleBasedMatcher:
             assessment = assess_country(text, country)
             job.score_reasons.append(f"{country} uygunluk taraması: {assessment.status}")
         job.gaps = [gate_reason] if gate_reason else []
+        if self.prioritize_turkiye and not matched_groups:
+            job.gaps.append("İlanda açık beceri eşleşmesi bulunamadı; ayrıntılı inceleme gerekli")
         if is_senior or requires_senior_experience:
             job.gaps.append("Senior / yüksek deneyim gereksinimi")
         if job.eligibility_status == "needs_review":
