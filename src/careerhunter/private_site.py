@@ -283,8 +283,7 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
                 profile = load_match_profile(getattr(repo, "engine", None))
             except (ValueError, RuntimeError):
                 logger.warning("Private matching profile unavailable for CV draft")
-        history = repo.list_jobs(active_only=False, limit=HISTORY_LIMIT)
-        active = repo.list_jobs(active_only=True, limit=HISTORY_LIMIT)
+        history, active = repo.assistant_jobs(HISTORY_LIMIT)
         opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
         assistant = build_plan(active, history, opportunities, people, profile, utc_now())
         application_counts = application_stats(opportunities)
