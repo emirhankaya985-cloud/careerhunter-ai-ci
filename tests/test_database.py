@@ -410,3 +410,115 @@ def test_postgresql_private_candidate_patch_migration(monkeypatch):
         assert load_match_profile(engine)["skills"] == ["Python", "SQL"]
     finally:
         engine.dispose()
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL not configured")
+def test_postgresql_owner_digest_projects_only_selection_fields(monkeypatch):
+    """Exercise the real digest query against temporary tables, never production."""
+    import json
+    from datetime import datetime, timezone
+    from urllib.parse import urlsplit
+
+    import psycopg
+
+    from careerhunter import webhook_digest as digest
+
+    dsn = os.environ["TEST_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
+    target = urlsplit(dsn)
+    if target.hostname not in {"localhost", "127.0.0.1", "::1"} or target.path != "/careerhunter_ci":
+        pytest.skip("Digest projection fixture requires the disposable CI database")
+
+    objects = [
+        {"fit_score": 92, "match_score": 99, "company": "A", "title": "first duplicate",
+         "job_url": "https://example.invalid/duplicate"},
+        {"fit_score": 99, "company": "A", "title": "later duplicate",
+         "job_url": "https://example.invalid/duplicate"},
+        {"fit_score": 0, "match_score": "94", "company": "B", "title": "fallback score"},
+        {"fit_score": False, "score": "89", "company": None, "title": "no URL"},
+        {"score": "89", "title": "no URL"},
+        {"fit_score": "invalid", "match_score": 100, "company": "C", "title": "invalid score"},
+        {"score": 88, "company": "D", "title": "previously sent",
+         "job_url": "https://example.invalid/sent"},
+        {"fit_score": None, "match_score": "", "score": 91, "job_url": "",
+         "company": {"z": 1, "a": 2}, "title": ["ordered", 3]},
+        {},
+    ]
+    # Deliberately large irrelevant content with UTF-8; the wire row should not contain it.
+    objects += [{"score": 12, "company": "Fixture", "title": str(i)} for i in range(24)]
+    object_rows = [
+        json.dumps({**item, "description": "uzun ilan içeriği " * 800},
+                   ensure_ascii=False)
+        for item in objects
+    ]
+    # Duplicate top-level key, numeric lexical type and nested order are intentional.
+    object_rows.append(
+        '{"score":86,"score":96,"company":{"z":1,"a":2},"title":1e3}'
+    )
+    # Non-standard JSON accepted by Python or PostgreSQL-incompatible Unicode must
+    # retain the original value rather than silently change behavior.
+    legacy_objects = [
+        '{"score":90,"company":"Legacy","title":"Odd JSON","unused":NaN}',
+        r'{"score":93,"company":"Legacy\u0000","title":"Odd Unicode"}',
+    ]
+    scalars = ["null", "42", '"legacy string"', "[]"]
+    original = object_rows + legacy_objects + scalars
+    sent_key = digest.job_dedup_key(objects[6])
+    captured = {}
+    original_select = digest.select_candidates
+
+    def capture_candidates(payloads, sent_keys, remaining_quota, min_score):
+        captured.update(payloads=payloads, sent_keys=sent_keys,
+                        remaining_quota=remaining_quota, min_score=min_score)
+        # Prevent actual delivery; compare the real selection below using the captured rows.
+        return []
+
+    def no_delivery(*args, **kwargs):
+        pytest.fail("No outbound webhook permitted in the projection test")
+
+    conn = psycopg.connect(dsn)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("CREATE TEMP TABLE jobs (payload text NOT NULL)")
+            cur.execute(
+                "CREATE TEMP TABLE runs (slot text, started_at text, jobs_processed integer, "
+                "status text, error text)"
+            )
+            cur.executemany("INSERT INTO jobs (payload) VALUES (%s)",
+                            [(raw,) for raw in original])
+            cur.execute(
+                "INSERT INTO runs VALUES (%s, %s, %s, %s, %s)",
+                ("owner_webhook_digest", datetime.now(timezone.utc).isoformat(),
+                 1, "sent", json.dumps({"sent_keys": [sent_key]})),
+            )
+        monkeypatch.setattr(psycopg, "connect", lambda *_args, **_kwargs: conn)
+        monkeypatch.setattr(digest, "select_candidates", capture_candidates)
+        monkeypatch.setattr(digest, "post_with_retry", no_delivery)
+        monkeypatch.setenv("DATABASE_URL", dsn)
+        monkeypatch.setenv("GMAIL_WEBHOOK_URL", "https://example.invalid/never-called")
+        monkeypatch.setenv("CAREERHUNTER_GMAIL_SELF_TEST_ACCOUNT", "owner@example.invalid")
+        assert digest.run_digest() == {"status": "no_new_matches", "sent_today": 1,
+                                       "sent_now": 0}
+    finally:
+        conn.close()
+
+    projected = captured["payloads"]
+    assert len(projected) == len(original)
+    original_bytes = sum(len(raw.encode("utf-8")) for raw in original)
+    projected_bytes = sum(len(raw.encode("utf-8")) for raw in projected)
+    assert projected_bytes * 20 < original_bytes, (
+        f"synthetic payload bytes: original={original_bytes}, projected={projected_bytes}"
+    )
+    fields = {"job_url", "company", "title", "fit_score", "match_score", "score"}
+    assert [json.loads(raw) for raw in projected[:len(object_rows)]] == [
+        {name: value for name, value in json.loads(raw).items() if name in fields}
+        for raw in object_rows
+    ]
+    assert projected[len(object_rows):] == legacy_objects + scalars
+    assert captured["sent_keys"] == {sent_key}
+    assert captured["remaining_quota"] == 4
+    assert captured["min_score"] == 85.0
+    for threshold in [0.0, 85.0, 90.0, 95.0, 100.0]:
+        for quota in [0, 1, 4, 100]:
+            assert original_select(projected[:-len(scalars)], {sent_key}, quota, threshold) == (
+                original_select(original[:-len(scalars)], {sent_key}, quota, threshold)
+            )
