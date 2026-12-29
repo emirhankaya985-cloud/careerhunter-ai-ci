@@ -363,6 +363,27 @@ class DatabaseRepository:
                 )
             return len(stale)
 
+    def assistant_jobs(self, limit: int) -> tuple[list[Job], list[Job]]:
+        """Fetch each payload once, retaining separate history and active limits."""
+        order = (jobs.c.last_verified_at.desc(), jobs.c.source, jobs.c.job_id)
+        keys = select(jobs.c.source, jobs.c.job_id).order_by(*order)
+        recent = keys.limit(limit).cte("recent_jobs")
+        active = keys.where(jobs.c.closed_at.is_(None)).limit(limit).cte("active_jobs")
+        wanted = select(recent).union(select(active)).subquery()
+        statement = (
+            select(jobs.c.payload, jobs.c.closed_at)
+            .join(wanted, (jobs.c.source == wanted.c.source) & (jobs.c.job_id == wanted.c.job_id))
+            .order_by(*order)
+        )
+        history, open_jobs = [], []
+        with self.engine.connect() as connection:
+            for payload, closed_at in connection.execute(statement):
+                if len(history) < limit:
+                    history.append(Job.model_validate_json(payload))
+                if closed_at is None:
+                    open_jobs.append(Job.model_validate_json(payload))
+        return history, open_jobs
+
     def list_jobs(self, active_only: bool = True, limit: int = 100) -> list[Job]:
         statement = select(jobs.c.payload).order_by(jobs.c.last_verified_at.desc()).limit(limit)
         if active_only:

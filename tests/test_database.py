@@ -299,6 +299,8 @@ def test_postgresql_round_trip():
     assert repo.upsert_jobs([job("postgres-round-trip")]) == 1
     assert repo.upsert_jobs([job("postgres-round-trip")]) == 0
     assert repo.list_jobs()[0].job_id == "postgres-round-trip"
+    history, active = repo.assistant_jobs(1)
+    assert [j.job_id for j in history] == [j.job_id for j in active] == ["postgres-round-trip"]
 
 
 
@@ -522,3 +524,22 @@ def test_postgresql_owner_digest_projects_only_selection_fields(monkeypatch):
             assert original_select(projected[:-len(scalars)], {sent_key}, quota, threshold) == (
                 original_select(original[:-len(scalars)], {sent_key}, quota, threshold)
             )
+
+
+def test_assistant_jobs_share_one_query_and_keep_older_open_positions(tmp_path):
+    repo = SQLiteRepository(tmp_path / "assistant.db")
+    now = utc_now()
+    items = [job(str(i)) for i in range(5)]
+    for i, item in enumerate(items):
+        item.last_verified_at = now - timedelta(hours=i)
+    repo.upsert_jobs(items)
+    repo.mark_closed("greenhouse", "Acme", {"1", "2", "3", "4"})
+    statements = []
+    event.listen(repo.engine, "before_cursor_execute",
+                 lambda conn, cursor, sql, *args: statements.append(sql))
+    history, active = repo.assistant_jobs(3)
+    assert len(statements) == 1
+    assert [j.job_id for j in history] == ["0", "1", "2"]
+    assert [j.job_id for j in active] == ["1", "2", "3"]
+    assert history[1] is not active[0]
+    assert repo.assistant_jobs(0) == ([], [])
