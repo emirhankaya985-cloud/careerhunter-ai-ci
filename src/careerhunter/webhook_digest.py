@@ -121,7 +121,27 @@ def run_digest(daily_limit: int = 5, min_score: float = 85.0) -> dict[str, Any]:
                 print(f"Daily quota reached ({sent_today}/{daily_limit}); skipping.")
                 return {"status": "quota_reached", "sent_today": sent_today, "sent_now": 0}
 
-            cur.execute("SELECT payload FROM jobs")
+            # The owner digest uses only these six fields. Project on the
+            # server before transferring rows so descriptions are never downloaded.
+            # Keep JSON (not JSONB) to preserve numeric lexemes, nested object order,
+            # duplicate keys and missing-vs-null behavior in the Python selector.
+            # Pass through legacy non-objects/nonstandard JSON or values PostgreSQL
+            # cannot safely expand, leaving the original Python behavior intact.
+            cur.execute("""
+                SELECT CASE
+                    WHEN payload IS JSON OBJECT AND pg_input_is_valid(payload, 'jsonb')
+                    THEN COALESCE((
+                        SELECT json_object_agg(item.key, item.value ORDER BY item.ordinality)::text
+                        FROM json_each(payload::json) WITH ORDINALITY
+                            AS item(key, value, ordinality)
+                        WHERE item.key IN (
+                            'fit_score', 'match_score', 'score', 'company', 'title', 'job_url'
+                        )
+                    ), '{}')
+                    ELSE payload
+                END AS payload
+                FROM jobs
+            """)
             raw_payloads = [row[0] for row in cur.fetchall()]
 
     chosen = select_candidates(raw_payloads, already_sent, remaining, min_score=min_score)
