@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, select, tuple_, update
 from sqlalchemy.engine.url import make_url
 
 from .database import jobs
@@ -33,23 +33,39 @@ def verify_stale_jobs(database_url: str, companies: list[dict], *,
     counts = {"checked": 0, "listed": 0, "not_found": 0, "source_error": 0,
               "review_required": 0}
     try:
-        with engine.connect() as connection:
-            rows = connection.execute(
-                select(jobs.c.source, jobs.c.job_id, jobs.c.payload, jobs.c.last_verified_at)
-                .where(jobs.c.closed_at.is_(None))
-                .order_by(jobs.c.last_verified_at.asc())
-                .limit(20000)
-            ).all()
+        # PostgreSQL normally buffers the entire result, including large job
+        # descriptions. Stream only keys and timestamps, then fetch at most
+        # one batch of payloads, even when every listing is fresh.
         stale = []
-        for row in rows:
-            try:
-                if _checked_at(row.last_verified_at) <= cutoff:
+        with engine.connect() as connection, connection.execute(
+            select(jobs.c.source, jobs.c.job_id, jobs.c.last_verified_at)
+            .where(jobs.c.closed_at.is_(None))
+            .order_by(jobs.c.last_verified_at.asc(), jobs.c.source, jobs.c.job_id)
+            .limit(20000)
+            .execution_options(yield_per=500)
+        ) as rows:
+            for row in rows:
+                try:
+                    if _checked_at(row.last_verified_at) <= cutoff:
+                        stale.append(row)
+                except (TypeError, ValueError):
                     stale.append(row)
-            except (TypeError, ValueError):
-                stale.append(row)
-            if len(stale) >= limit:
-                break
-        for row in stale:
+                if len(stale) >= limit:
+                    break
+        if not stale:
+            return counts
+        with engine.connect() as connection:
+            selected = connection.execute(
+                select(jobs.c.source, jobs.c.job_id, jobs.c.payload)
+                .where(
+                    jobs.c.closed_at.is_(None),
+                    tuple_(jobs.c.source, jobs.c.job_id, jobs.c.last_verified_at).in_(
+                        [(r.source, r.job_id, r.last_verified_at) for r in stale]
+                    ),
+                )
+                .order_by(jobs.c.last_verified_at.asc(), jobs.c.source, jobs.c.job_id)
+            ).all()
+        for row in selected:
             job = Job.model_validate_json(row.payload)
             result = verify_from_config(job, companies)
             updated = apply_evidence(job, result)
