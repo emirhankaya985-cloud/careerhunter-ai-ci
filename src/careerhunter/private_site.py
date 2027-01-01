@@ -18,7 +18,7 @@ from urllib.parse import parse_qs
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from sqlalchemy import Integer, cast, create_engine, func, or_, select
+from sqlalchemy import Integer, cast, create_engine, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.url import make_url
@@ -236,6 +236,29 @@ def _job_rows(page: int, query: str, limit: int = 40,
     return [Job.model_validate_json(value) for value in values[:limit]], len(values) > limit
 
 
+def _assistant_jobs(engine: Engine, limit: int) -> tuple[list[Job], list[Job]]:
+    """Fetch overlapping history and open listings once, preserving both limits."""
+    order = (jobs.c.last_verified_at.desc(), jobs.c.source, jobs.c.job_id)
+    keys = select(jobs.c.source, jobs.c.job_id).order_by(*order).limit(limit)
+    history_keys = keys.subquery()
+    active_keys = keys.where(jobs.c.closed_at.is_(None)).subquery()
+    wanted = select(history_keys).union(select(active_keys))
+    query = (
+        select(jobs.c.payload, jobs.c.closed_at)
+        .where(tuple_(jobs.c.source, jobs.c.job_id).in_(wanted))
+        .order_by(*order)
+    )
+    history, active = [], []
+    with engine.connect() as connection:
+        for payload, closed_at in connection.execute(query):
+            job = Job.model_validate_json(payload)
+            if len(history) < limit:
+                history.append(job)
+            if closed_at is None and len(active) < limit:
+                active.append(job)
+    return history, active
+
+
 def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
     repo = _repo()
     from datetime import timedelta
@@ -283,8 +306,7 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
                 profile = load_match_profile(getattr(repo, "engine", None))
             except (ValueError, RuntimeError):
                 logger.warning("Private matching profile unavailable for CV draft")
-        history = repo.list_jobs(active_only=False, limit=HISTORY_LIMIT)
-        active = repo.list_jobs(active_only=True, limit=HISTORY_LIMIT)
+        history, active = _assistant_jobs(repo.engine, HISTORY_LIMIT)
         opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
         assistant = build_plan(active, history, opportunities, people, profile, utc_now())
         application_counts = application_stats(opportunities)
@@ -379,9 +401,10 @@ def ready() -> PlainTextResponse:
     """Readiness proves the configured database and minimum schema are readable."""
     try:
         with _get_engine().connect() as connection:
-            connection.execute(select(func.count()).select_from(jobs)).scalar_one()
-            connection.execute(select(func.count()).select_from(contacts)).scalar_one()
-            connection.execute(select(func.count()).select_from(runs)).scalar_one()
+            # Check SELECT access even on empty tables, without counting all rows.
+            connection.execute(select(*(
+                select(1).select_from(table).exists() for table in (jobs, contacts, runs)
+            ))).one()
     except Exception as exc:
         logger.warning("Dashboard readiness failed (%s)", type(exc).__name__)
         return PlainTextResponse("unavailable", status_code=503)

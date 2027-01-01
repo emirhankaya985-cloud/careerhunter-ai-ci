@@ -354,3 +354,36 @@ def test_application_status_requires_owner_confirmation(private_client, monkeypa
     }, follow_redirects=False)
     assert response.status_code == 400
     assert repo.get_opportunity("lever:manual-2").status == "discovered"
+
+
+def test_assistant_overlapping_windows_keep_older_open_jobs(private_client):
+    from careerhunter.database import jobs
+    from careerhunter.private_site import _assistant_jobs
+
+    _, repo = private_client
+    with repo.engine.begin() as conn:
+        conn.execute(jobs.update().values(last_verified_at="2026-01-01"))
+        conn.execute(jobs.update().where(jobs.c.job_id == "0").values(
+            closed_at="2026-01-03", last_verified_at="2026-01-02"))
+    history, active = _assistant_jobs(repo.engine, 2)
+    assert [job.job_id for job in history] == ["0", "1"]
+    assert [job.job_id for job in active] == ["1", "10"]
+
+
+def test_readiness_one_query_without_table_counts(private_client):
+    from sqlalchemy import event
+    client, _ = private_client
+    statements = []
+    engine = _get_engine()
+
+    def capture(conn, cursor, statement, params, context, many):
+        statements.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        assert client.get("/readyz").text == "ready"
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert len(statements) == 1
+    assert "count(" not in statements[0]
+    assert statements[0].count("exists") == 3

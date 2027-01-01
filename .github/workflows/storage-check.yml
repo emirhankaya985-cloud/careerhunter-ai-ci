@@ -1,0 +1,55 @@
+name: Database storage check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/storage-check.yml']
+  schedule:
+    - cron: '21 9 * * *'
+
+permissions: {}
+concurrency:
+  group: careerhunter-storage-check
+  cancel-in-progress: false
+
+jobs:
+  storage:
+    if: github.repository == 'emirhankaya985-cloud/careerhunter-ai-ci' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Install PostgreSQL driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/bin/pip" install --only-binary=:all: 'psycopg[binary]==3.3.11'
+      - name: Check database size without exporting data
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          STORAGE_BUDGET_MIB: ${{ vars.STORAGE_BUDGET_MIB || '950' }}
+        run: |
+          "$RUNNER_TEMP/check/bin/python" - <<'PY'
+          import os
+          import psycopg
+
+          # This measures one database, not total project usage across branches.
+          # Only publish a threshold band in the public repository.
+          try:
+              budget = int(os.environ["STORAGE_BUDGET_MIB"]) * 1024**2
+              if budget <= 0:
+                  raise ValueError()
+              url = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
+              if not url.startswith(("postgresql://", "postgres://")):
+                  raise ValueError()
+              with psycopg.connect(url, connect_timeout=12) as conn:
+                  conn.read_only = True
+                  conn.execute("SET LOCAL statement_timeout = '10s'")
+                  used = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
+          except Exception:
+              raise SystemExit("::error::Storage measurement unavailable. Check Neon usage and connectivity.") from None
+          if used * 100 >= budget * 90:
+              raise SystemExit("::error::Database at or above 90% of its storage budget. Review Neon usage.")
+          if used * 100 >= budget * 75:
+              print("::warning::Database at or above 75% of its storage budget. Review Neon usage.")
+          else:
+              print("Database below 75% of its storage budget.")
+          PY
