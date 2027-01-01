@@ -1,4 +1,4 @@
-name: Database storage check
+name: CareerHunter Neon health
 on:
   workflow_dispatch:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check/bin/pip" install --only-binary=:all: 'psycopg[binary]==3.3.11'
-      - name: Check database size without exporting data
+      - name: Check scan freshness and storage without exporting data
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           STORAGE_BUDGET_MIB: ${{ vars.STORAGE_BUDGET_MIB || '950' }}
@@ -44,12 +44,31 @@ jobs:
                   conn.read_only = True
                   conn.execute("SET LOCAL statement_timeout = '10s'")
                   used = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
+                  recent = conn.execute("""
+                      SELECT EXISTS (
+                          SELECT 1 FROM runs
+                          WHERE slot = 'jobs' AND status = 'success' AND jobs_processed > 0
+                            AND finished_at::timestamptz BETWEEN now() - interval '4 hours' AND now()
+                      )
+                  """).fetchone()[0]
           except Exception:
-              raise SystemExit("::error::Storage measurement unavailable. Check Neon usage and connectivity.") from None
+              raise SystemExit("::error::Database health measurement unavailable. Check Neon usage and connectivity.") from None
+          band = "90%+" if used * 100 >= budget * 90 else (
+              "75–90%" if used * 100 >= budget * 75 else "<75%")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+              print("## CareerHunter", file=report)
+              print("- Neon bağlantısı başarılı.", file=report)
+              print("- Son dört saatte ilan işleyen başarılı tarama", "var." if recent else "yok.", file=report)
+              print("- Veritabanı depolama bütçesi kullanımı", band, file=report)
+              print("[Saatlik taramalar](https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/daily.yml)", file=report)
+          if not recent:
+              print("::error::No successful nonempty scan in the last four hours.")
           if used * 100 >= budget * 90:
               raise SystemExit("::error::Database at or above 90% of its storage budget. Review Neon usage.")
           if used * 100 >= budget * 75:
               print("::warning::Database at or above 75% of its storage budget. Review Neon usage.")
           else:
               print("Database below 75% of its storage budget.")
+          if not recent:
+              raise SystemExit(1)
           PY

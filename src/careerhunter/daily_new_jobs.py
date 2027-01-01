@@ -8,7 +8,7 @@ import sys
 from .github_operations import telegram_job_digest
 from .telegram_github import configured, send
 
-DASHBOARD = "https://careerhunter-private-dashboard.onrender.com/?view=jobs&sort=fit"
+HEALTH_REPORT = "https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/storage-check.yml"
 
 
 def escape(value: object, limit: int = 90) -> str:
@@ -53,8 +53,8 @@ def compose(data: dict) -> tuple[str, list[dict]] | None:
     if listed > len(items):
         lines.append(f"➕ {listed - len(items)} yeni ilan daha var.")
     if total and not items:
-        lines.append("İlan ayrıntıları için kariyer panelini kontrol et.")
-    buttons.append({"text": "📊 Tüm ilanları gör", "url": DASHBOARD})
+        lines.append("Bu özette ilan bağlantısı bulunmuyor.")
+    buttons.append({"text": "📊 Sistem durumu", "url": HEALTH_REPORT})
     lines.append("<i>Puanı düşük ilanlar da bilgilendirme amaçlı gösterilir.</i>")
     return "\n".join(lines), buttons
 

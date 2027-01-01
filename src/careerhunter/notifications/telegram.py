@@ -1,7 +1,7 @@
 """Owner-only Telegram digest for newly discovered, high-fit job opportunities.
 
 No listener/webhook: read-only inline URL buttons, never unsolicited user DMs.
-Credentials live exclusively in Render Environment, never in the Git repository.
+Credentials are supplied by the runtime, never in the Git repository.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from ..models import Job, RunStats
 logger = logging.getLogger(__name__)
 _TOKEN_RE = re.compile(r"^[0-9]{6,15}:[A-Za-z0-9_-]{25,}$")
 _CHAT_RE = re.compile(r"^-?[0-9]{4,20}$")
-_DASHBOARD = "https://careerhunter-private-dashboard.onrender.com/?view=jobs&sort=fit"
+_HEALTH_REPORT = "https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/storage-check.yml"
 
 
 def is_configured() -> bool:
@@ -160,9 +160,9 @@ def publish_daily_digest(stats: RunStats, jobs: Iterable[Job]) -> bool:
             status, "",
         ])
         buttons.append({"text": f"🔗 {index}. ilana git", "url": str(job.job_url)})
-    buttons.append({"text": "📊 Tüm ilanlar (şifreli panel)", "url": _DASHBOARD})
+    buttons.append({"text": "📊 Sistem durumu", "url": _HEALTH_REPORT})
     if len(relevant) > 3:
-        lines.append(f"➕ {len(relevant) - 3} güçlü eşleşme daha panelde.")
+        lines.append(f"➕ {len(relevant) - 3} güçlü eşleşme daha var.")
     if stats.error:
         lines.append("⚠️ Bazı ilan kaynakları bu taramada yanıt vermedi.")
     lines.append("<i>Vize, sponsor ve çalışma iznini ilan üzerinden doğrula.</i>")
@@ -176,7 +176,7 @@ def publish_failure(stats: RunStats) -> bool:
     return _send(
         "⚠️ <b>CareerHunter AI</b>\n"
         "Günlük iş ilanı taramasında hata oluştu.\n"
-        "GitHub Actions ve Render kayıtlarını kontrol et.",
+        "GitHub Actions tarama kayıtlarını kontrol et.",
         [{"text": "🧰 GitHub Actions", "url":
           "https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions"}],
     )
@@ -188,5 +188,5 @@ def publish_connection_test() -> bool:
         "✅ <b>CareerHunter AI bağlandı!</b>\n"
         "🎯 Kişisel iş fırsatların bu sohbete gelecektir.\n"
         "🔔 Yalnızca yeni ve güçlü eşleşmeler bildirilir.",
-        [{"text": "🎯 Kariyer panelini aç", "url": _DASHBOARD}],
+        [{"text": "🎯 Sistem durumu", "url": _HEALTH_REPORT}],
     )

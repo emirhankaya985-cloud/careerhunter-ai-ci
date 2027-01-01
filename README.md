@@ -3,36 +3,20 @@
 Sanitized source and automated tests copied from the private AFK repository with a new
 Git history. No private contacts, credentials, or production exports belong in GitHub.
 
-## Owner-only dashboard
+## Operations
 
-Render: https://careerhunter-private-dashboard.onrender.com
+[Hourly collection](https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/daily.yml) runs at minute 21 UTC.
+GitHub Actions connects directly to Neon PostgreSQL using DATABASE_URL.
+[Recovery](https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/daily-recovery.yml) checks for missed scans.
+Telegram digests link directly to public job listings. Employer outreach is separate.
 
-- `/login`: owner-password-only, secure cookies
-- `/readyz`: verifies PostgreSQL tables are queryable
-- Website database transactions default to read-only mode.
-- `DASHBOARD_PASSWORD`, `DASHBOARD_SESSION_SECRET`, `DASHBOARD_DATABASE_URL`
-  must be defined as Render environment variables and **never committed**.
+[Database health](https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/storage-check.yml) reports connection status,
+storage budget band and whether a successful scan processed listings in the last
+four hours. It runs daily at 09:21 UTC and on manual dispatch. Public summaries
+exclude applicant information and job details.
 
-## Daily job collection
-
-GitHub Actions [Daily Career Intelligence](.github/workflows/daily.yml) runs each day
-at **09:17 Europe/Istanbul** (`06:17 UTC`), or through a manual workflow dispatch.
-
-- The GitHub runner asks GitHub for a *short-lived signed OIDC identity token*.
-- Render verifies the GitHub signing key, exact repository ID, workflow ref,
-  main branch, event type, issuer, expiry, and custom audience.
-- Render (not GitHub) fetches jobs from configured, publicly available company ATS
-  feeds and persists snapshots to PostgreSQL. No automated job applications or
-  outreach are sent.
-- The Render environment variable `CAREERHUNTER_OIDC_COLLECTOR=true` enables
-  the secured scan endpoint.
-- The collector uses the database connection already configured privately in
-  Render; if the DB user has no write permission the scan fails transparently.
-- CI treats no new jobs as fine *only if listings were actually processed*;
-  empty collection and source failures don't count as successful daily scans.
-- Legacy weekly and four-country verification workflows remain manual-only
-  until their separate CI secrets are configured; they do not silently fall
-  back to ephemeral SQLite.
+The legacy Render viewer is optional. Its smoke test is manual only.
+The collector and health report work while the viewer is offline.
 
 ## Tests
 
@@ -45,11 +29,9 @@ pytest -q
 ## Remaining configuration and limits
 
 The example `config/profile.yaml` is **not** a user's private career profile.
-Customize it privately to obtain meaningful personal match scores. The free Render
-Postgres instance created October 24, 2026 expires November 23, 2026; migrate or
-upgrade the database before then to retain persistent data. Free Render services
-may sleep when idle and restart on demand.
-
+Customize it privately to obtain meaningful personal match scores. Keep credentials and private
+profile information out of the repository. Check compute and transfer separately
+in Neon, as database size alone cannot measure either.
 
 ## CareerHunter v2 (in-progress, not deployed)
 

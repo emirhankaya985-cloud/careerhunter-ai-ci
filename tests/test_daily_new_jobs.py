@@ -48,7 +48,8 @@ def test_no_new_jobs_means_no_notification():
 
 def test_counter_without_detail_still_returns_report():
     message, buttons = digest.compose({"status": "ready", "jobs_new": 5, "items": []})
-    assert "5" in message and "panel" in message
+    assert "5" in message and "ilan bağlantısı bulunmuyor" in message
+    assert buttons[0]["url"].endswith("/actions/workflows/storage-check.yml")
     assert len(buttons) == 1
 
 

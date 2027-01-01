@@ -2,8 +2,7 @@ name: Live Render dashboard smoke check
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '30 7 * * *'
+  # Optional legacy viewer. Only run when explicitly requested.
 
 permissions:
   contents: read

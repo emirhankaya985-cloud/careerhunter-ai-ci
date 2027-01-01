@@ -1,6 +1,6 @@
 """Send CareerHunter Telegram notifications using only GitHub Actions secrets.
 
-Render provides a short public-job digest through GitHub's signed OIDC identity.
+The workflow reads a short job digest directly from Neon.
 No bot token, user chat ID or PostgreSQL credentials are passed to Render.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from .github_operations import telegram_job_digest
 
 _TOKEN = re.compile(r"^[0-9]{6,15}:[A-Za-z0-9_-]{25,}$")
 _CHAT = re.compile(r"^-?[0-9]{4,20}$")
-_DASHBOARD = "https://careerhunter-private-dashboard.onrender.com/?view=jobs&sort=fit"
+_HEALTH_REPORT = "https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions/workflows/storage-check.yml"
 
 
 def configured() -> bool:
@@ -228,7 +228,7 @@ def pair_owner_from_start() -> bool:
         "✅ <b>CareerHunter AI | Telegram bağlantısı doğrulandı</b>\n"
         "🎯 Kişisel iş ilanı bildirimlerin bu özel sohbete gönderilecektir.\n"
         "🔐 Chat ID eşleşmesi Bot API üzerinden doğrulandı.",
-        [{"text": "📊 Kariyer paneli", "url": _DASHBOARD}],
+        [{"text": "📊 Sistem durumu", "url": _HEALTH_REPORT}],
     )
     if not delivered:
         print("PAIR: authorized_chat_message_failed")
@@ -277,9 +277,9 @@ def digest_message(data: dict) -> tuple[str, list[dict]] | None:
         if not link.startswith("https://"):
             raise ValueError("Job link is not an HTTPS URL")
         buttons.append({"text": f"🔗 {index}. ilana git", "url": link})
-    buttons.append({"text": "📊 Şifreli kariyer paneli", "url": _DASHBOARD})
+    buttons.append({"text": "📊 Sistem durumu", "url": _HEALTH_REPORT})
     if count > len(items):
-        lines.append(f"➕ {count-len(items)} uygun ilan daha panelde.")
+        lines.append(f"➕ {count-len(items)} uygun ilan daha var.")
     lines.append("<i>Çalışma izni, vize ve sponsorluk koşullarını doğrula.</i>")
     return "\n".join(lines), buttons
 
@@ -306,7 +306,7 @@ def main() -> int:
             "✅ <b>CareerHunter AI bağlandı!</b>\n"
             "🎯 Kişisel kariyer fırsatların artık bu sohbete iletilebilir.\n"
             "🔒 Bot tokenı yalnızca GitHub Secrets içinde saklanır.",
-            [{"text": "🎯 Kariyer paneli", "url": _DASHBOARD}],
+            [{"text": "🎯 Sistem durumu", "url": _HEALTH_REPORT}],
         )
         print("PASS: Telegram accepted test message" if accepted else
               "FAIL: Telegram refused test message")
@@ -314,7 +314,7 @@ def main() -> int:
     if "--failure" in args:
         result = send(
             "⚠️ <b>CareerHunter AI: Tarama başarısız</b>\n"
-            "GitHub Actions ve Render kayıtlarını kontrol et.",
+            "GitHub Actions tarama kayıtlarını kontrol et.",
             [{"text": "🛠️ GitHub Actions", "url":
               "https://github.com/emirhankaya985-cloud/careerhunter-ai-ci/actions"}],
         )
