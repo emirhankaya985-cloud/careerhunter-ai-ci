@@ -13,6 +13,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from threading import BoundedSemaphore
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request
@@ -39,6 +40,8 @@ SESSION_AGE = 12 * 60 * 60
 MAX_LOGIN_ATTEMPTS = 10
 LOGIN_WINDOW = 15 * 60
 APPLICATION_STATUSES = {"reviewed", "applied", "interview", "offer", "rejected", "closed"}
+# Avoid stacking full assistant histories during refreshes on a small instance.
+_assistant_slot = BoundedSemaphore(1)
 failed_logins: dict[str, list[float]] = {}
 
 
@@ -250,7 +253,8 @@ def _assistant_jobs(engine: Engine, limit: int) -> tuple[list[Job], list[Job]]:
     )
     history, active = [], []
     with engine.connect() as connection:
-        for payload, closed_at in connection.execute(query):
+        # Server-side batches keep the driver from buffering every JSON document.
+        for payload, closed_at in connection.execute(query.execution_options(yield_per=64)):
             job = Job.model_validate_json(payload)
             if len(history) < limit:
                 history.append(job)
@@ -307,11 +311,12 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
             except (ValueError, RuntimeError):
                 logger.warning("Private matching profile unavailable for CV draft")
         history, active = _assistant_jobs(repo.engine, HISTORY_LIMIT)
-        opportunities = repo.list_opportunities(limit=HISTORY_LIMIT)
+        queue_items = repo.list_opportunities(limit=10000)
+        opportunities = queue_items[:HISTORY_LIMIT]
         assistant = build_plan(active, history, opportunities, people, profile, utc_now())
         application_counts = application_stats(opportunities)
         application_analytics = application_stats(opportunities, include_rates=True)
-        pending = queue_rows(repo, history, active, utc_now())
+        pending = queue_rows(repo, history, active, utc_now(), items=queue_items)
         backlog_total = len(pending)
         backlog = pending[(page - 1) * 40:page * 40]
         tracked = [item for item in opportunities
@@ -527,6 +532,9 @@ def home(request: Request):
     order = request.query_params.get("sort", "fit")
     if order not in {"fit", "recent"}:
         order = "fit"
+    if view == "assistant" and not _assistant_slot.acquire(blocking=False):
+        return PlainTextResponse("Asistan hazırlanıyor. Birkaç saniye sonra tekrar deneyin.",
+                                 status_code=429, headers={"Retry-After": "5"})
     try:
         panel = _panel_data(view, q, page, order)
         if view == "assistant":
@@ -544,3 +552,6 @@ def home(request: Request):
             "<h1>Veri kaynağına bağlanılamadı.</h1><p>Biraz sonra tekrar dene.</p>",
             status_code=503,
         )
+    finally:
+        if view == "assistant":
+            _assistant_slot.release()

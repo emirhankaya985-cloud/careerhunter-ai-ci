@@ -387,3 +387,35 @@ def test_readiness_one_query_without_table_counts(private_client):
     assert len(statements) == 1
     assert "count(" not in statements[0]
     assert statements[0].count("exists") == 3
+
+
+def test_assistant_single_snapshot_and_refresh_guard(private_client, monkeypatch):
+    from careerhunter import private_site as site
+    from careerhunter.database import DatabaseRepository
+    client, _ = private_client
+    client.post("/login", data={"password": "local-testing-secret-password-123"})
+    calls = []
+
+    def snapshot(self, *, limit):
+        calls.append(limit)
+        return []
+
+    monkeypatch.setattr(DatabaseRepository, "list_opportunities", snapshot)
+    with site._assistant_slot:
+        response = client.get("/?view=assistant")
+        assert response.status_code == 429
+        assert response.headers["retry-after"] == "5"
+        assert client.get("/readyz").status_code == 200
+    assert not calls
+    assert client.get("/?view=assistant").status_code == 200
+    assert calls == [10000]
+
+
+def test_assistant_releases_slot_after_query_failure(private_client, monkeypatch):
+    from careerhunter import private_site as site
+    client, _ = private_client
+    client.post("/login", data={"password": "local-testing-secret-password-123"})
+    with monkeypatch.context() as patch:
+        patch.setattr(site, "_panel_data", lambda *args: 1 / 0)
+        assert client.get("/?view=assistant").status_code == 503
+    assert client.get("/?view=assistant").status_code == 200

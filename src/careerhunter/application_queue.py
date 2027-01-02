@@ -68,12 +68,14 @@ def enqueue(repo, active, now=None):
     return count
 
 
-def queue_rows(repo, history, active, now):
+def queue_rows(repo, history, active, now, *, items=None):
     """Display pending durable records even when verification becomes stale."""
     lookup = {f"{j.source}:{j.job_id}": j for j in history}
     live_ids = {f"{j.source}:{j.job_id}" for j in active}
     result = []
-    for item in repo.list_opportunities(limit=10000):
+    if items is None:
+        items = repo.list_opportunities(limit=10000)
+    for item in items:
         if item.status not in {"discovered", "reviewed"}:
             continue
         job = lookup.get(item.opportunity_id)
