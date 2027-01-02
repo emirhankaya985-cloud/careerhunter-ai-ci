@@ -2,7 +2,7 @@ name: Live Render dashboard smoke check
 
 on:
   workflow_dispatch:
-  # Optional legacy viewer. Only run when explicitly requested.
+  # Owner dashboard. Only run when explicitly requested.
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Verify live dashboard, database, and anonymous protection
         env:
-          BASE_URL: https://careerhunter-private-dashboard.onrender.com
+          BASE_URL: https://careerhunter-panel-985.onrender.com
         run: |
           python - <<'PY'
           import os

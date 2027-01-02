@@ -16,7 +16,7 @@ jobs:
       - name: Live v2 readiness, protected routes and no public data disclosure
         shell: bash
         env:
-          DASHBOARD_ORIGIN: https://careerhunter-private-dashboard.onrender.com
+          DASHBOARD_ORIGIN: https://careerhunter-panel-985.onrender.com
         run: |
           python - <<'PY'
           import os
