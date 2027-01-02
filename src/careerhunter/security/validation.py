@@ -8,6 +8,8 @@ ALLOWED_HOSTS = {
     "boards-api.greenhouse.io",
     "api.lever.co",
     "api.ashbyhq.com",
+    "api.smartrecruiters.com",
+    "jobs.smartrecruiters.com",
     "jobs.lever.co",
     "jobs.ashbyhq.com",
     "job-boards.greenhouse.io",

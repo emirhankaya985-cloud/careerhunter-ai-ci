@@ -20,6 +20,7 @@ from .personal_profile import load_match_profile
 from .database import DatabaseRepository, create_repository
 from .intelligence.company import build_company_signals
 from .models import RunStats, utc_now
+from .sources.civil_catalog import civil_candidate, rotating_catalog
 from .verification import attest_collected
 from .llm.provider import create_provider
 from .reporting.daily import render_jobs, write_report
@@ -89,9 +90,10 @@ class Orchestrator:
 
     def _jobs(self, stats: RunStats, dry_run: bool) -> tuple[RunStats, Path]:
         source_cfg = load_yaml("sources.yaml")
-        companies = load_yaml("companies.yaml").get("companies", [])
+        all_companies = load_yaml("companies.yaml").get("companies", [])
+        companies = rotating_catalog(all_companies, stats.started_at)
         # Existing sources remain enabled. Full snapshots preserve closure safety.
-        known = {c["name"] for c in companies}
+        known = {c["name"] for c in all_companies}
         companies = companies + [c for c in discovery_companies(stats.started_at)
                                  if c["name"] not in known]
         profile = load_match_profile(
@@ -110,19 +112,26 @@ class Orchestrator:
                 slug = company.get(source_name)
                 if not slug:
                     continue
-                attempted += 1
                 source = source_cls(timeout=source_cfg.get("timeout_seconds", 20),
                                     retries=source_cfg.get("max_retries", 3),
                                     user_agent=source_cfg.get("user_agent", "CareerHunterAI/0.1"))
+                partial = bool(getattr(source, "partial_snapshot", False))
+                if not partial:
+                    attempted += 1
                 try:
+                    snapshot = source.fetch(company["name"], slug)
                     found = [matcher.score(attest_collected(job))
-                             for job in source.fetch(company["name"], slug)]
+                             for job in snapshot
+                             if not company.get("civil_filter") or civil_candidate(job)]
                     jobs.extend(found)
                     if not dry_run:
                         stats.jobs_new += self.repo.upsert_jobs(found)
-                        stats.jobs_closed += self.repo.mark_closed(
-                            source_name, company["name"], {j.job_id for j in found}
-                        )
+                        # Filtered partial sources never infer closure. For full
+                        # snapshots, use every returned ID, not just shortlisted jobs.
+                        if not partial:
+                            stats.jobs_closed += self.repo.mark_closed(
+                                source_name, company["name"], {j.job_id for j in snapshot}
+                            )
                         # Official Turkey boards moved from unrelated Greenhouse
                         # tenants to Lever. Retire *only* the provably misattributed
                         # old rows and only after that replacement Lever board
@@ -133,7 +142,8 @@ class Orchestrator:
                             stats.jobs_closed += self.repo.quarantine_legacy_board_mismatch(
                                 company["name"]
                             )
-                    successful += 1
+                    if not partial:
+                        successful += 1
                 except Exception as exc:
                     errors.append(f"{company['name']}/{source_name}: {exc}")
         if attempted == 0:
@@ -144,7 +154,7 @@ class Orchestrator:
         if not dry_run and os.getenv("GITHUB_EVENT_NAME") == "schedule" and os.getenv("GITHUB_ACTIONS") == "true":
             from .unemployment_center import discover
             try:
-                extra, metrics = discover(companies, jobs, stats.started_at.hour)
+                extra, metrics = discover(all_companies + companies, jobs, stats.started_at.hour)
                 scored = [matcher.score(attest_collected(j)) for j in extra]
                 added = self.repo.upsert_jobs(scored) if scored else 0
                 stats.jobs_new += added
@@ -160,7 +170,7 @@ class Orchestrator:
         if not dry_run and os.getenv("GITHUB_EVENT_NAME") == "schedule" and os.getenv("GITHUB_ACTIONS") == "true":
             from .shipped_in_turkey import discover as discover_shipped
             try:
-                extra, metrics = discover_shipped(companies, jobs, stats.started_at.hour)
+                extra, metrics = discover_shipped(all_companies + companies, jobs, stats.started_at.hour)
                 scored = [matcher.score(attest_collected(j)) for j in extra]
                 added = self.repo.upsert_jobs(scored) if scored else 0
                 stats.jobs_new += added

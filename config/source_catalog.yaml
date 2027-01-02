@@ -45,3 +45,60 @@ sources:
     countries: [TR]
     endpoint: https://api.lever.co/v0/postings/peakgames?mode=json
     careers_url: https://jobs.lever.co/peakgames
+  # Verified official public sources, 2027-01-02. Country is a search hint.
+  - id: lever-commencis
+    company: Commencis
+    provider: lever
+    slug: commencis
+    countries: [TR]
+    endpoint: https://api.lever.co/v0/postings/commencis?mode=json
+    careers_url: https://www.commencis.com/future-commencer-internship-program/
+  - id: lever-dreamgames
+    company: Dream Games
+    provider: lever
+    slug: dreamgames
+    countries: [TR]
+    endpoint: https://api.lever.co/v0/postings/dreamgames?mode=json
+    careers_url: https://www.dreamgames.com/careers
+  - id: ashby-biggergames
+    company: Bigger Games
+    provider: ashby
+    slug: biggergames
+    countries: [TR]
+    endpoint: https://api.ashbyhq.com/posting-api/job-board/biggergames
+    careers_url: https://www.biggergames.com/careers
+  - id: ashby-codeway
+    company: Codeway
+    provider: ashby
+    slug: codeway
+    countries: [TR]
+    endpoint: https://api.ashbyhq.com/posting-api/job-board/codeway
+    careers_url: https://www.codeway.co/jobs
+  - id: lever-picus
+    company: Picus Security
+    provider: lever
+    slug: picus
+    countries: [TR]
+    endpoint: https://api.lever.co/v0/postings/picus?mode=json
+    careers_url: https://www.picussecurity.com/careers-at-picus
+  - id: ashby-appnation
+    company: AppNation
+    provider: ashby
+    slug: appnation
+    countries: [TR]
+    endpoint: https://api.ashbyhq.com/posting-api/job-board/appnation
+    careers_url: https://www.appnation.co/careers
+  - id: lever-dataroid
+    company: Dataroid
+    provider: lever
+    slug: dataroid
+    countries: [TR]
+    endpoint: https://api.lever.co/v0/postings/dataroid?mode=json
+    careers_url: https://www.dataroid.com/careers/
+  - id: smartrecruiters-boschgroup
+    company: Bosch Group
+    provider: smartrecruiters
+    slug: BoschGroup
+    countries: [TR]
+    endpoint: https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?q=Smart+Start&country=tr&limit=1&offset=0
+    careers_url: https://jobs.bosch.com/tr/job/REF299238X-smart-start-automation-engineer

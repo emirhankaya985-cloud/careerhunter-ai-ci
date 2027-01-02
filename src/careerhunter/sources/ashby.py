@@ -24,6 +24,8 @@ class AshbySource(JobSource):
         jobs = []
         skipped = 0
         for item in items:
+            if isinstance(item, dict) and item.get("isListed") is False:
+                continue
             # Ashby occasionally publishes an incomplete posting. One blank
             # title must not discard the rest of a valid company board.
             if not isinstance(item, dict) or not str(item.get("title") or "").strip():
@@ -32,7 +34,7 @@ class AshbySource(JobSource):
             jobs.append(self.normalize(company, item, source_url))
         if skipped:
             self.logger.warning("Ashby %s: skipped %d postings with empty titles", slug, skipped)
-        if items and not jobs:
+        if skipped and not jobs:
             raise SourceError(f"{self.name}: no_valid_jobs")
         return jobs
 
