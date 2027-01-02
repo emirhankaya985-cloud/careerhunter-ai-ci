@@ -161,6 +161,16 @@ nav .links{display:flex;flex-wrap:wrap}.sidebarbottom,.tiny{display:none}main{pa
 </section>
 <section class="panel"><h2>🎓 Kamu ve öğrenci fırsatları</h2>
 <p class="small muted">Resmi ve ikincil kaynaklardan bulunan sivil duyurular. Başvuru koşulları teyit edilmeli; ATS ve otomatik başvuru kuyruğundan ayrıdır.</p>
+{% if manual_notice_sources|default([]) %}
+<div class="small muted"><strong>Manuel keşif bağlantıları</strong> · Bu bağlantılar otomatik kaynak taraması veya uygunluk doğrulaması değildir.</div>
+{% for source in manual_notice_sources %}
+<p><strong>{{ source.name }}</strong> <span class="muted small">· İkincil kaynak · Resmi duyuru ayrıca kontrol edilmeli</span><br>
+{% for link in source.links %}<a class="link" href="{{ link.url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% if source.official_links %}<p class="small"><strong>Resmi çağrı ve rehberler:</strong>
+{% for link in source.official_links %}<a class="link" href="{{ link.url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% endfor %}
+{% endif %}
+
 <div class="tablewrap"><table><thead><tr><th>DUYURU</th><th>KAYNAK</th><th>SON TARİH VE KANIT</th></tr></thead><tbody>
 {% for item in public_notices|default([]) %}<tr><td><a class="link" href="{{ item.job_url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ item.title }} ↗</a></td><td>{{ item.company }}</td><td>{{ item.notes }}<div class="small muted">Son gözlem: {{ item.updated_at }}</div></td></tr>{% else %}<tr><td colspan="3" class="muted">Henüz güncel ve son tarihi açıkça belirtilmiş duyuru yok.</td></tr>{% endfor %}
 </tbody></table></div></section>

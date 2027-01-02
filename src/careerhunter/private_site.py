@@ -25,6 +25,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.exc import ArgumentError
 
+from .config import load_yaml
 from .database import DatabaseRepository, contacts, jobs, runs
 from .models import Job, utc_now
 from .private_site_view import render_dashboard, render_login
@@ -323,6 +324,8 @@ def _panel_data(view: str, query: str, page: int, order: str = "fit") -> dict:
                    if item.status in {"applied", "interview", "offer", "rejected"}]
     return {
         "public_notices": repo.list_public_notices(limit=50) if view == "overview" else [],
+        "manual_notice_sources": (load_yaml("public_notices.yaml").get("manual_sources", [])
+                                  if view == "overview" else []),
         "assistant": assistant, "application_counts": application_counts,
         "application_analytics": application_analytics, "inbox": inbox,
         "backlog": backlog, "backlog_total": backlog_total, "tracked": tracked,
