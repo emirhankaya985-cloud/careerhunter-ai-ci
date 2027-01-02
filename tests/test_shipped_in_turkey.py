@@ -38,7 +38,7 @@ def client_for(monkeypatch, *, robots="User-agent: *\nAllow: /", status=200, det
 
 def job(ident="123", url=HREF, location="Istanbul", title="Software Engineer"):
     return SimpleNamespace(source="greenhouse", job_id=ident, job_url=url,
-                           title=title, location=location, remote_type="onsite",
+                           title=title, company="Fixture", description="", location=location, remote_type="onsite",
                            application_deadline=None)
 
 
@@ -92,3 +92,18 @@ def test_known_board_and_existing_job_are_not_refetched(monkeypatch):
     assert not jobs and counts["boards"] == 0
     jobs, counts = source.discover([], [job()], 0)
     assert not jobs and counts["boards"] == 0
+
+def test_internship_and_civilian_filter(monkeypatch):
+    client_for(monkeypatch)
+    internship = job(title="Python Software Intern", location="İstanbul")
+    excluded = job(title="Python Software Engineer")
+    excluded.description = "Military defence role"
+    class ATS:
+        def __init__(self, **kwargs):
+            pass
+        def fetch(self, company, slug):
+            return [excluded, internship, internship]
+    monkeypatch.setattr(source, "SOURCE_CLASSES", {"greenhouse": ATS})
+    jobs, counts = source.discover([], [], 0)
+    assert jobs == [internship]
+    assert counts["verified"] == 1
