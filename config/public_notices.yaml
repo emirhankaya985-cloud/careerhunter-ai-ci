@@ -19,6 +19,22 @@ sources:
   - {id: btk, name: BTK Akademi, url: "https://www.btkakademi.gov.tr/portal/activities?id=4157", kind: official, detail_prefix: "/portal/"}
   - {id: esc, name: European Youth Portal ESC, url: "https://youth.europa.eu/go-abroad/volunteering/opportunities_en", kind: official, detail_prefix: "/solidarity/opportunity/", mobility: esc, available_after: "2027-01-05"}
   - {id: study_au, name: Study Australia, url: "https://www.studyaustralia.gov.au/en/tools-and-resources/news", kind: official, detail_prefix: "/en/tools-and-resources/news/", mobility: study_au}
+# Owner-facing discovery links only. These are never fetched or persisted by the collector.
+# AB Proje Yönetimi permits personal lawful use but prohibits copying site content
+# without written permission. Keep expanded discovery as manual links, not new scrapers.
+manual_sources:
+  - id: abproje
+    name: AB Proje Yönetimi
+    kind: secondary
+    links:
+      - {label: İş ve staj ilanları, url: "https://www.abprojeyonetimi.com/kategori/is-ilanlari/"}
+      - {label: Erasmus+ ve gençlik projeleri, url: "https://www.abprojeyonetimi.com/kategori/erasmus/"}
+      - {label: Avrupa Dayanışma Programı (ESC), url: "https://www.abprojeyonetimi.com/kategori/erasmus/esc/"}
+      - {label: Eğitim ve hibe duyuruları, url: "https://www.abprojeyonetimi.com/kategori/egitim-etkinlik/"}
+      - {label: Yurt içi ve yurt dışı bursları, url: "https://www.abprojeyonetimi.com/kategori/burs/"}
+    official_links:
+      - {label: Avrupa Gençlik Portalı - proje çağrısı, url: "https://youth.europa.eu/solidarity/organisations/calls-for-proposals_en"}
+      - {label: Türkiye Ulusal Ajansı - çağrı ve rehberler, url: "https://www.ua.gov.tr/anasayfa/icerikler/teklif-cagrilari-ve-rehberler/"}
 # Portals requiring a documented public feed/adapter (not scraped; never bypass login).
 pending:
   - {id: kariyerkapisi, url: "https://kariyerkapisi.gov.tr/", reason: "e-Devlet integration; public listing interface not verified"}

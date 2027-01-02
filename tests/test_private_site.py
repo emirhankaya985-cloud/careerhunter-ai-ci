@@ -419,3 +419,23 @@ def test_assistant_releases_slot_after_query_failure(private_client, monkeypatch
         patch.setattr(site, "_panel_data", lambda *args: 1 / 0)
         assert client.get("/?view=assistant").status_code == 503
     assert client.get("/?view=assistant").status_code == 200
+
+def test_manual_opportunity_sources_are_owner_visible_without_import(private_client):
+    client, repo = private_client
+    assert client.get("/", follow_redirects=False).status_code == 303
+    client.post("/login", data={"password": "local-testing-secret-password-123"})
+    before = repo.list_public_notices()
+    dashboard = client.get("/")
+    assert dashboard.status_code == 200
+    assert "Manuel keşif bağlantıları" in dashboard.text
+    assert "AB Proje Yönetimi" in dashboard.text
+    for path in (
+        "/kategori/is-ilanlari/", "/kategori/erasmus/", "/kategori/erasmus/esc/",
+        "/kategori/egitim-etkinlik/", "/kategori/burs/",
+    ):
+        assert f'https://www.abprojeyonetimi.com{path}' in dashboard.text
+    assert "https://youth.europa.eu/solidarity/organisations/calls-for-proposals_en" in dashboard.text
+    assert "https://www.ua.gov.tr/anasayfa/icerikler/teklif-cagrilari-ve-rehberler/" in dashboard.text
+    assert "otomatik kaynak taraması veya uygunluk doğrulaması değildir" in dashboard.text
+    assert repo.list_public_notices() == before
+    assert "Manuel keşif bağlantıları" not in client.get("/?view=jobs").text

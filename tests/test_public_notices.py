@@ -303,3 +303,30 @@ def test_partial_source_keeps_verified_notices_and_stops_at_barrier(
     assert str(notices[0].job_url) == "https://example.test/notices/first/"
     assert repo.list_jobs() == [] and repo.list_opportunities() == []
     assert f"fixture status=partial reasons={reason} found=1" in capsys.readouterr().out
+
+def test_manual_ab_categories_are_not_added_to_automated_collector(monkeypatch):
+    from careerhunter.config import load_yaml
+    import careerhunter.public_notices as module
+
+    config = load_yaml("public_notices.yaml")
+    ab_active = [source for source in config["sources"] if source["id"] == "abproje"]
+    assert len(ab_active) == 1
+    assert ab_active[0]["url"].endswith("/kategori/is-ilanlari/")
+    manual = [source for source in config["manual_sources"] if source["id"] == "abproje"]
+    assert len(manual) == 1
+    urls = {link["url"] for link in manual[0]["links"]}
+    assert len(urls) == 5
+    new_manual_links = urls - {ab_active[0]["url"]}
+    assert not new_manual_links.intersection(source["url"] for source in config["sources"])
+
+    # Exercise the actual rotating collector over a full day with no network.
+    seen = set()
+    monkeypatch.setattr(module, "collect_source",
+                        lambda source, client, now, **kwargs: seen.add(source["url"]) or [])
+    class NoWrites:
+        def upsert_public_notice(self, item):
+            raise AssertionError("manual discovery must not write a record")
+    for hour in range(24):
+        scan_public_notices(NoWrites(), datetime(2027, 1, 6, hour, tzinfo=timezone.utc))
+    assert ab_active[0]["url"] in seen
+    assert not new_manual_links.intersection(seen)
