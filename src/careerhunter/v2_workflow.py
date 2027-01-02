@@ -22,7 +22,7 @@ from .models import FollowUp, Job, Opportunity, utc_now
 from .verification import apply_evidence, verify_from_config
 
 
-SOURCES = ("greenhouse", "lever", "ashby")
+SOURCES = ("greenhouse", "lever", "ashby", "smartrecruiters")
 EVENTS = ("reviewed", "applied", "interview", "offer", "rejected", "closed")
 ROOT = Path(__file__).resolve().parents[2]
 

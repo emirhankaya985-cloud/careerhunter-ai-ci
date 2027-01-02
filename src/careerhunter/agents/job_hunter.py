@@ -2,5 +2,8 @@ from careerhunter.sources.ashby import AshbySource
 from careerhunter.sources.greenhouse import GreenhouseSource
 from careerhunter.sources.lever import LeverSource
 
-SOURCE_CLASSES = {"greenhouse": GreenhouseSource, "lever": LeverSource, "ashby": AshbySource}
+from careerhunter.sources.smartrecruiters import SmartRecruitersSource
+
+SOURCE_CLASSES = {"greenhouse": GreenhouseSource, "lever": LeverSource, "ashby": AshbySource,
+                  "smartrecruiters": SmartRecruitersSource}
 

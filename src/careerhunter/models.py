@@ -13,7 +13,7 @@ def utc_now() -> datetime:
 
 class Job(BaseModel):
     job_id: str
-    source: Literal["greenhouse", "lever", "ashby"]
+    source: Literal["greenhouse", "lever", "ashby", "smartrecruiters"]
     company: str
     title: str
     location: str = "unknown"
@@ -55,7 +55,7 @@ class Job(BaseModel):
 
 class JobReview(BaseModel):
     """Owner's durable decision about a listing, separate from ATS state."""
-    source: Literal["greenhouse", "lever", "ashby"]
+    source: Literal["greenhouse", "lever", "ashby", "smartrecruiters"]
     job_id: str
     decision: Literal["saved", "approved", "rejected"]
     updated_at: datetime = Field(default_factory=utc_now)

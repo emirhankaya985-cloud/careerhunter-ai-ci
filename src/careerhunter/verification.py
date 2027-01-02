@@ -54,7 +54,11 @@ def verify_from_config(
         return Verification(status="REVIEW_REQUIRED", reason="no_unique_configured_ats_board", **base)
     source = SOURCE_CLASSES[job.source](timeout=timeout, retries=retries)
     try:
-        candidates = source.fetch(job.company, str(boards[0][job.source]))
+        if getattr(source, "partial_snapshot", False):
+            exact = source.fetch_one(job.company, str(boards[0][job.source]), job.job_id)
+            candidates = [exact] if exact else []
+        else:
+            candidates = source.fetch(job.company, str(boards[0][job.source]))
     except Exception:
         # Intentionally no exception text: upstream exceptions may contain URLs/secrets.
         return Verification(status="SOURCE_ERROR", reason="ats_fetch_failed", **base)

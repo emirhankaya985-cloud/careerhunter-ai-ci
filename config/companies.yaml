@@ -65,3 +65,53 @@ companies:
     ashby: fal-ai
     team_url: https://jobs.ashbyhq.com/fal-ai
     countries: [TR]
+
+  # Official public job boards verified 2027-01-02. Rotated 2 per hour.
+  - name: Commencis
+    lever: commencis
+    countries: [TR]
+    team_url: https://www.commencis.com/future-commencer-internship-program/
+    rotate: true
+    civil_filter: true
+  - name: Dream Games
+    lever: dreamgames
+    countries: [TR]
+    team_url: https://www.dreamgames.com/careers
+    rotate: true
+    civil_filter: true
+  - name: Bigger Games
+    ashby: biggergames
+    countries: [TR]
+    team_url: https://www.biggergames.com/careers
+    rotate: true
+    civil_filter: true
+  - name: Codeway
+    ashby: codeway
+    countries: [TR]
+    team_url: https://www.codeway.co/jobs
+    rotate: true
+    civil_filter: true
+  - name: Picus Security
+    lever: picus
+    countries: [TR]
+    team_url: https://www.picussecurity.com/careers-at-picus
+    rotate: true
+    civil_filter: true
+  - name: AppNation
+    ashby: appnation
+    countries: [TR]
+    team_url: https://www.appnation.co/careers
+    rotate: true
+    civil_filter: true
+  - name: Dataroid
+    lever: dataroid
+    countries: [TR]
+    team_url: https://www.dataroid.com/careers/
+    rotate: true
+    civil_filter: true
+  - name: Bosch Group
+    smartrecruiters: BoschGroup
+    countries: [TR]
+    team_url: https://jobs.bosch.com/tr/job/REF299238X-smart-start-automation-engineer
+    rotate: true
+    civil_filter: true
