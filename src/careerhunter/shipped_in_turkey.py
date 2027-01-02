@@ -14,9 +14,8 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from .agents.job_hunter import SOURCE_CLASSES
-from .models import utc_now
 from .public_notices import AGENT, EXCLUDED, checked_page, fetch_text, normalized
-from .unemployment_center import SKIP, TR, board_key
+from .unemployment_center import board_key, verified_candidate
 
 INDEX = "https://www.shippedinturkey.com/en/lists/hiring/"
 ROBOTS = "https://www.shippedinturkey.com/robots.txt"
@@ -140,14 +139,7 @@ def discover(companies, existing, hour):
                     continue
                 if board_key(str(job.job_url)) != (vendor, slug, job.job_id):
                     continue
-                if SKIP.search(job.title) or EXCLUDED.search(normalized(job.title)):
-                    continue
-                if job.application_deadline and job.application_deadline < utc_now():
-                    continue
-                if not TR.search(job.location) and not (
-                    job.remote_type == "remote"
-                    and re.search(r"\b(worldwide|anywhere)\b", job.location, re.I)
-                ):
+                if not verified_candidate(job):
                     continue
                 seen.add((vendor, job.job_id))
                 result.append(job)
